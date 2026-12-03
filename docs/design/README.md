@@ -8,7 +8,7 @@ contracts and only specifies what its step adds.
 
 | Step | Folder | EGM phase | Approved doc |
 |---|---|---|---|
-| 1. Geometry | [01-geometry/](01-geometry/) | Review, consolidated flow: [design draft](01-geometry/design_draft.md), from the [concepts brief](01-geometry/concepts_brief.md) and the owner's four decisions | not yet |
+| 1. Geometry | [01-geometry/](01-geometry/) | Review done, waiting on the owner: [design draft](01-geometry/design_draft.md) and [consolidated review](01-geometry/consolidated_review_report.md) | not yet |
 
 ## How EGM runs in this repo
 
