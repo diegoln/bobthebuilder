@@ -2,8 +2,8 @@
 
 * **Author:** Elephant (Claude), for Diego
 * **Date:** 2026-12-03
-* **EGM phase:** Brainstorm, step 1 (clarification). Waiting on the owner's
-  answers and the readiness gate. No Goldfish has run yet.
+* **EGM phase:** Brainstorm, step 2 (Goldfish review). All four questions
+  answered; the brainstorm lenses run on this file.
 
 This file is our addition to EGM (see [../README.md](../README.md#where-we-adapt-egm-and-why)):
 it holds the context, the spike results, the anchored working hypothesis and
@@ -164,7 +164,7 @@ form; the answers go into this section.
 1. What would convince you that step 1 worked? (answered)
 2. Is there a reference build we should match for the drive base? (answered)
 3. Where should the geometry tests run? (answered)
-4. Anything in the contracts above that already looks wrong to you?
+4. Anything in the contracts above that already looks wrong to you? (answered)
 
 ### Answers
 
@@ -211,7 +211,17 @@ form; the answers go into this section.
    - The cloud sessions that write code cannot reach library.ldraw.org, so
      they cannot run these tests; their changes are checked by a local run.
 
-Answer 4: pending.
+4. **Concerns about the contracts** (Dec 3, by voice): the owner has not
+   read them, since the whole iteration is by voice, and asked for an
+   adversarial subagent to check the contracts and try to find problems.
+   That review runs as a dedicated Goldfish (design-critic persona, scoped to
+   the contracts) alongside the seven brainstorm lenses; its findings go into
+   `concepts_brief.md`.
+
+**Readiness gate.** The owner's answer 4 asks for an adversarial review of
+the hypothesis, so it is taken as "Review with Goldfishes" for the
+brainstorm lenses. The later EGM gates (hand-off to drafting, the draft's
+sections, the review stages, approval) still wait for the owner.
 
 ## Readiness gate
 

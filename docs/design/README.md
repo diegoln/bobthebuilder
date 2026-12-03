@@ -8,7 +8,7 @@ contracts and only specifies what its step adds.
 
 | Step | Folder | EGM phase | Approved doc |
 |---|---|---|---|
-| 1. Geometry | [01-geometry/](01-geometry/) | Brainstorm, step 1 (clarification): waiting on the owner | not yet |
+| 1. Geometry | [01-geometry/](01-geometry/) | Brainstorm, step 2 (Goldfish review) | not yet |
 
 ## How EGM runs in this repo
 
