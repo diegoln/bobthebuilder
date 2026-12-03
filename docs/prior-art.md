@@ -170,12 +170,18 @@ The project has no licence yet, and the choice decides what we can import:
 Either way, the LDraw library (CC BY) and the LDCad shadow library
 (CC BY-SA) are downloaded at setup, not committed.
 
+**Decision (2026-12-03):** Diego chose GPL-3.0, putting technical robustness
+first; commercial use is fine with him (the GPL allows it). The project is
+licensed GPL-3.0-or-later, and pyldraw3 is the default placement and
+connection layer. BrickAgent stays a reference for its agent-shaped API and
+its stability check.
+
 ## Recommendation
 
 **Reuse:**
 
-- Geometry: BrickAgent or pyldraw3 as the placement and connection layer
-  (chosen by the licence and a one-day spike), the LDraw and LDCad shadow
+- Geometry: pyldraw3 as the placement and connection layer (chosen with
+  the GPL licence), the LDraw and LDCad shadow
   libraries for data, trimesh and python-fcl for collisions if needed.
 - Inventory: rb.db to replace the 31313 seed with the real inventory.
 - Legs: pylinkage and leggedsnake for leg geometry, foot paths, gait and the
@@ -205,18 +211,20 @@ kinematic simulation, then the LLM designer, then code and MuJoCo, then
 description and instructions); prior art does not change which part is
 hardest or most valuable. Two changes in scope:
 
-- **Step 1 shrinks** from "build a geometry engine" to "choose and wrap a
-  placement library, add EV3 overrides and gear rules, and load the real
-  inventory". Make the spike its first task, before its design doc is written,
-  because the design doc depends on the library chosen.
+- **Step 1 shrinks** from "build a geometry engine" to "wrap a placement
+  library (pyldraw3, after the licence decision below), add EV3 overrides and
+  gear rules, and load the real inventory". Check pyldraw3's connectors on our
+  parts first, before the design doc is written, because the design doc
+  depends on what it covers.
 - **Step 2 uses leggedsnake for the kinematic simulation** instead of writing
   one; the new work is fitting its linkages to Technic parts and our gears.
 
-**Decisions for Diego:**
+**Decisions:**
 
-1. **Licence.** MIT keeps the project permissive and points to BrickAgent;
-   GPL-3.0 allows importing pyldraw3, the more mature LDraw toolkit. Either
-   works.
+1. **Licence: decided, GPL-3.0-or-later** (see [Licences](#licences)). Step 1
+   therefore builds on pyldraw3; the spike becomes a short check of pyldraw3's
+   connectors on the `drivebase.2wd` parts and the 31313 EV3 parts, rather
+   than a comparison of two libraries.
 2. **Which Pybricks firmware the robot runs:** v4 (native on the EV3, async
    multitasking, matches `virtualhub`; stable since June 2026)
    or the ev3dev-based Pybricks 2.0. This can wait until step 4.

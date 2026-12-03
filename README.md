@@ -107,3 +107,14 @@ uv run bob lessons                       # what the trace has taught so far
 
 `bob design` writes `spec.json`, `main.py` (Pybricks, ports and geometry
 wired from the design) and `bom.json`.
+
+## License
+
+bobthebuilder is free software, licensed under the GNU General Public License,
+version 3 or later (GPL-3.0-or-later). See [LICENSE](LICENSE). GPL was chosen
+so the project can build on pyldraw3, the most complete LDraw toolkit in
+Python, which is itself GPL; see [docs/prior-art.md](docs/prior-art.md#licences).
+Commercial use is allowed under the GPL's terms.
+
+The LDraw parts library (CC BY) and the LDCad shadow library (CC BY-SA 4.0)
+are downloaded at setup, not shipped with this repository.

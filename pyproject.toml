@@ -3,6 +3,8 @@ name = "bobthebuilder"
 version = "0.0.1"
 description = "AI-assisted designer for LEGO MINDSTORMS EV3 robots"
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",
