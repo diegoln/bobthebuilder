@@ -163,9 +163,7 @@ form; the answers go into this section.
 
 1. What would convince you that step 1 worked? (answered)
 2. Is there a reference build we should match for the drive base? (answered)
-3. Where should the geometry tests run, given that this cloud session cannot
-   download the LDraw library: on your laptop, in GitHub Actions, or should
-   the library's host be allowed for these sessions?
+3. Where should the geometry tests run? (answered)
 4. Anything in the contracts above that already looks wrong to you?
 
 ### Answers
@@ -189,7 +187,31 @@ form; the answers go into this section.
    If no driving base exists for 31313, the reference is a two-wheel base
    built only from 31313 parts, laid out like the Education one.
 
-Answers 3 and 4: pending.
+3. **Where geometry tests run** (Dec 3, by voice): locally on the owner's
+   machine for now, to keep development and iterations fast; CI can come
+   later. The coordinator also told the owner that the 31313 manuals have no
+   plain two-wheel driving base, so the reference is a base in that shape
+   built only from 31313 parts; the owner may still correct this.
+
+   What a local run needs, proposed for the draft:
+   - `pip install -e ".[geometry,dev]"`, where the new `geometry` extra pulls
+     pyldraw3 (architecture.md keeps it out of the core install).
+   - The official LDraw parts library: `ldraw download --yes` fetches the
+     complete release from library.ldraw.org and unpacks it into pyldraw3's
+     cache; `ldraw config` prints the path. Pin the release (for example
+     `ldraw download --version <YYYY-MM>`) so part files do not change under
+     the tests.
+   - The LDCad shadow library (CC BY-SA 4.0, a git repository), cloned at a
+     pinned commit.
+   - Both paths are read from `BOB_LDRAW_DIR` and `BOB_SHADOW_DIR`, falling
+     back to pyldraw3's configured path. A small setup script (or a
+     `bob setup-geometry` command) does the download and clone once.
+   - Geometry tests are marked and skipped with a clear message when either
+     library is missing, so `pytest` still passes on a core install.
+   - The cloud sessions that write code cannot reach library.ldraw.org, so
+     they cannot run these tests; their changes are checked by a local run.
+
+Answer 4: pending.
 
 ## Readiness gate
 
