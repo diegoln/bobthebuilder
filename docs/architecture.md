@@ -1,33 +1,92 @@
 # Architecture
 
 > Status: proposal for everything that is not marked as existing. This is the
-> zoom-out view: the components, the shared pieces under them, the artifacts
-> they pass to each other, the feedback loops, and the package layout the
-> code grows into. Each component's detail lives in its own spec; each build
-> step gets its own design doc under `docs/design/`, which refers back here.
+> zoom-out view: the learning loop at the centre, the components that plug
+> into it, the shared pieces under them, the artifacts they pass to each
+> other, and the package layout the code grows into. Each component's detail
+> lives in its own spec; each build step gets its own design doc under
+> `docs/design/`, which refers back here.
 
 ## Contents
 
 1. [The system at a glance](#the-system-at-a-glance)
 2. [Principles](#principles)
-3. [Layers and dependency rules](#layers-and-dependency-rules)
-4. [The module contract](#the-module-contract)
-5. [Artifacts and contracts between components](#artifacts-and-contracts-between-components)
-6. [The shared finding format](#the-shared-finding-format)
-7. [Feedback loops](#feedback-loops)
-8. [One design session, end to end](#one-design-session-end-to-end)
-9. [Run directory](#run-directory)
-10. [Package layout](#package-layout)
-11. [What exists today](#what-exists-today)
-12. [How the step design docs hang off this one](#how-the-step-design-docs-hang-off-this-one)
-13. [Open questions](#open-questions)
+3. [The learning loop](#the-learning-loop)
+4. [Layers and dependency rules](#layers-and-dependency-rules)
+5. [The module contract](#the-module-contract)
+6. [Artifacts and contracts between components](#artifacts-and-contracts-between-components)
+7. [The shared finding format](#the-shared-finding-format)
+8. [Nested loops](#nested-loops)
+9. [One design session, end to end](#one-design-session-end-to-end)
+10. [Run directory](#run-directory)
+11. [Package layout](#package-layout)
+12. [What exists today](#what-exists-today)
+13. [How the step design docs hang off this one](#how-the-step-design-docs-hang-off-this-one)
+14. [Open questions](#open-questions)
 
 ## The system at a glance
 
-Five components turn a reference machine (or a plain task) into a robot
-someone can build and run. They sit on a shared base: the kit and parts
-knowledge, the geometry layer, the module library, and the loop machinery
-(findings, trace, lessons).
+bobthebuilder is built around a **self-learning loop**: try a design, check
+it (validate, plan the build, simulate it with its program), see where it
+fails, write the feedback down, and try again with that feedback. Across
+runs, the feedback is distilled into lessons that the next design starts
+from. A robot that imitates a film machine is too complex to get right in
+one shot, by a person or by a model; the loop is how the system gets there,
+and how it gets better at getting there.
+
+Everything else is either a **proposer** inside the loop (the describer, the
+designer, the program planner), a **check** inside the loop (validators,
+geometry, buildability, program checks, simulator tiers, vision reviews), or
+the **knowledge** the loop draws on and improves (kit and parts, geometry,
+modules, lessons).
+
+```mermaid
+flowchart TB
+    IN["Reference media or plain task"]
+    OUT(["Accepted design<br/>model, instructions, program, report"])
+
+    subgraph LOOP["Learning loop"]
+        direction LR
+        PROPOSE["1. Propose<br/>a candidate"]
+        CHECK["2. Check<br/>cheapest first"]
+        FIND["3. Findings<br/>what failed, where, what to try"]
+        RECORD["4. Record<br/>attempt + feedback in the trace"]
+        DECIDE{"5. Decide<br/>accept, iterate, escalate, stop"}
+        PROPOSE --> CHECK --> FIND --> RECORD --> DECIDE
+        DECIDE -- "iterate with feedback" --> PROPOSE
+    end
+
+    subgraph PROPOSERS["Proposers"]
+        DESC["1. Description"]
+        DES["2. Designer"]
+        PROG["5. Program"]
+    end
+
+    subgraph CHECKS["Checks"]
+        VAL["Design validators"]
+        GEO["Geometry checks"]
+        BLD["4. Build planner"]
+        PCH["Program checks"]
+        SIM["3. Simulator tiers 1-3"]
+        VIS["Vision reviews"]
+    end
+
+    subgraph MEMORY["Knowledge"]
+        LESS["Lessons and priors"]
+        KNOW["Kit, parts, geometry, modules"]
+    end
+
+    IN --> PROPOSE
+    PROPOSERS -. "plug in" .-> PROPOSE
+    CHECKS -. "plug in" .-> CHECK
+    RECORD --> LESS
+    LESS -- "start every run from what was learned" --> PROPOSE
+    KNOW --> PROPOSE
+    KNOW --> CHECK
+    DECIDE -- "accept" --> OUT
+```
+
+The five components and what they hand each other:
 
 | # | Component | Spec | Turns | Into |
 |---|---|---|---|---|
@@ -91,6 +150,12 @@ ratios, joint limits or where a part sits.
 
 These hold across every component and every step design doc.
 
+0. **The loop is the core.** No component is expected to be right the first
+   time. Each one either proposes inside the learning loop or checks inside
+   it, and every attempt, its findings and the feedback drawn from them are
+   recorded, so the next iteration and the next run start better informed.
+   A component that cannot report its failures as findings does not fit the
+   architecture.
 1. **The LLM composes, code places.** The LLM chooses modules, parameters,
    sockets, behaviours and tunable ranges. Code turns those choices into
    placed parts, mechanisms, build orders and programs, deterministically.
@@ -115,6 +180,148 @@ These hold across every component and every step design doc.
    of design, simulation, instructions and program. Each new capability
    (a leg, a turret) is mostly a new module, not new pipeline code.
 
+## The learning loop
+
+The loop is one engine (`loop/`), used three times: by the describer, the
+designer and the program planner. Each use supplies a proposer, a list of
+checks and a stopping rule; the engine does the rest. Today's
+`run_design_loop`, `Trace` and `Lessons` are the first, smallest version of
+it.
+
+### The cycle
+
+1. **Propose.** The proposer gets the goal (description, task, coverage),
+   the knowledge it may use (kit, module library, actions), the lessons and
+   priors that apply, and the feedback from the previous iteration. It
+   returns a candidate: a `RobotDescription`, a `RobotSpec` or a
+   `ProgramSpec`.
+2. **Check, cheapest first.** The engine runs the registered checks in order
+   of cost (static, geometry, kinematic, buildability, program, physics,
+   vision). A check that returns a hard finding stops the more expensive
+   ones for this iteration: there is no point simulating a robot that does
+   not fit the kit.
+3. **Findings.** Every check returns findings in the shared format (what
+   failed, where, how bad, a hint) plus metrics (distance walked, cycle
+   time, proportion score). Findings carry a route that says which proposer
+   should act on them.
+4. **Record.** The attempt goes into the trace with its inputs, its
+   candidate, what changed since the last attempt, the findings, the metrics
+   and the **feedback note**: the findings grouped by cause, plus the
+   proposer's own one-line reason for its next change ("legs shortened
+   because `SIM_UNSTABLE_PHASE` at 2 feet down"). The note is what makes the
+   loop's reasoning readable by the next iteration, the next run and a
+   person.
+5. **Decide.** Accept, iterate, escalate or stop (see
+   [Stopping and convergence](#stopping-and-convergence)). On iterate, the
+   feedback note and the open findings become the next proposal's input.
+
+### What is recorded per iteration
+
+One line per attempt in `.bob/trace.jsonl` (today's `Attempt`, extended):
+
+| Field | Why |
+|---|---|
+| `run_id`, `iteration`, `stage`, `ts` | Which run, which step of it, which proposer (exists, except `stage`) |
+| `goal_ref` | Hash of the description or task the attempt answers, so lessons can be matched to similar goals |
+| `candidate` | The spec the proposer returned (today: `spec`) |
+| `diff` | What changed from the previous candidate: modules added or removed, params changed, behaviours edited |
+| `checks_run` | Which checks ran, at which tier, and how long each took |
+| `findings` | All findings, hard and warning (today: `errors`) |
+| `metrics`, `score` | Numbers the checks measured, and the single score the loop uses to compare candidates |
+| `feedback` | The feedback note: grouped findings and the proposer's reason for its next change |
+| `lessons_in_effect` | Ids of the lessons the proposer was given, so a lesson's effect can be measured |
+| `versions` | Prompt version, model id, module library and validator versions, so old attempts are read in context |
+| `decision` | accepted, iterate, escalated, stopped, and why |
+| `artifacts` | Refs to the run directory files for this attempt (model, clip, plots) |
+
+The trace is append-only and never edited. Everything the loop learns is
+derived from it, so a better distillation can be rerun over old runs.
+
+### From feedback to lessons
+
+Today `Lessons` counts the most frequent `(code, hint)` pairs and prepends
+them to the next prompt. That stays as the floor; the loop grows it into a
+lesson store (`.bob/lessons.json`, readable and editable by hand):
+
+```jsonc
+{
+  "id": "L-0042",
+  "stage": "designer",
+  "when": "walker with legs over 2x body height",           // the condition it applies to
+  "rule": "start legs at about 1.5x body height; taller legs tip at 2 feet down",
+  "source": {"codes": ["SIM_UNSTABLE_PHASE", "SIM_FALLS"], "runs": 7, "attempts": 19},
+  "effect": {"seen_in": 5, "finding_rate_before": 0.8, "finding_rate_after": 0.2},
+  "status": "confirmed"                                     // candidate | confirmed | retired
+}
+```
+
+- **Distil.** After a run, the engine groups the run's findings by cause and
+  writes or updates candidate lessons: frequent `(code, hint)` pairs as today,
+  plus the fixes that resolved them, read from the `diff` and the feedback
+  notes of the iterations where a finding disappeared.
+- **Validate.** A lesson is confirmed only when runs that were given it hit
+  its finding less often than runs that were not. A lesson that stops
+  helping, or that a module change makes obsolete, is retired, not deleted.
+- **Apply.** Confirmed lessons that match the goal and stage go into the
+  proposer's prompt. Some lessons are numeric and become **priors** for the
+  parameter search (good starting values and ranges for a leg's crank radius)
+  instead of text.
+
+### How the system itself evolves
+
+The loop improves three things at three speeds:
+
+| What improves | How | Who signs off |
+|---|---|---|
+| The candidate, within a run | Iterations of the cycle | The loop, by its stopping rule |
+| The proposers' starting point, across runs | Lessons and priors | The loop, by lesson validation; the user can edit or retire lessons |
+| The knowledge itself: modules, validators, simulator calibration | Repeated findings on one module become a module fix; a finding that real builds keep contradicting becomes a recalibration; a failure no check caught becomes a new check | A person: the loop writes the case (trace evidence, proposed change), a person reviews and merges it |
+
+The third row is where most of the long-term quality comes from, and it is
+deliberately not automatic: modules and checks are code that every later run
+trusts.
+
+### Stopping and convergence
+
+Every loop needs a reason to stop. The engine checks, after each iteration:
+
+- **Accept** when the candidate has no hard findings at the tiers this loop
+  requires, and its score meets the goal's targets (essential features
+  covered, tempo and range within tolerance). Warnings go into the report.
+- **Budget** stops it: iterations, tier 2 runs, wall time and model cost,
+  each set on the CLI.
+- **Stagnation** stops it: the score has not improved for N iterations.
+- **Repetition** escalates it: the same finding comes back K times, or the
+  candidate oscillates between two states (A, B, A). The engine routes the
+  finding to the other proposer (program to designer, or the reverse) or,
+  when only the user can unblock it, stops and asks for a relaxed priority
+  ("legs shorter than the reference" or "drop the head turn").
+
+When the loop stops without accepting, it returns the best candidate so far
+(by score) with its open findings and the feedback notes, never nothing.
+
+### How each component plugs in
+
+A check is anything that implements one small contract: a name, a stage, a
+tier and a cost estimate, and `run(candidate, context) -> findings + metrics`.
+Registering a check is all a component needs to do to join the loop.
+
+| Check | Tier | From | Findings | Step |
+|---|---|---|---|---|
+| Design validators (ports, attachments, inventory, gears, torque, coverage, budget) | 0 | designer | today's codes, `DESIGN_`, `BUDGET_` | exists, extended in 3 |
+| Geometry (collisions, off-grid sockets, cable reach, statics at rest) | 0 | geometry, designer | `GEOM_`, `STATIC_` | 1 |
+| Kinematic simulation (range, linkage lock, self-collision, gait, stability along the cycle) | 1 | simulator | `SIM_` tier 1 | 2 |
+| Buildability (blocked, floating, cables) | 1 | build planner | `BUILD_` | after 1, full in 5 |
+| Program checks (unknown actions, limits, unreachable states, MicroPython) | 0 | program | `PROG_` | 4 |
+| Physics simulation with the program running | 2 | simulator | `SIM_` tier 2 | 4 |
+| Proportions and silhouette review | 0 and visual | designer | `FORM_` | 3 |
+| Motion review against the reference clip | visual | simulator | `SIM_LOOKS_OFF` | 4 |
+| Description checks | 0 | description | `DESC_` | 5 |
+
+The proposers plug in the same way: a `Proposer` with a stage name. The
+designer and the program planner can also hand a candidate to each other
+through the routing in [Nested loops](#nested-loops).
+
 ## Layers and dependency rules
 
 The code is layered. A layer may import from layers below it, never from
@@ -122,7 +329,8 @@ above, and components never import each other's internals.
 
 ```mermaid
 flowchart BT
-    CORE["core<br/>findings, trace, lessons, proposer protocol,<br/>artifacts and run directory, units"]
+    CORE["core<br/>findings, proposer protocol,<br/>artifacts and run directory, units"]
+    LOOPL["loop<br/>engine, check registry, trace,<br/>feedback, lessons, stopping"]
     KNOW["inventory<br/>parts catalog, kit inventories, overrides"]
     GEOM["geometry<br/>poses, placed parts, connectors,<br/>LDraw I/O, collisions, gear rules"]
     MODS["modules<br/>module contract and library"]
@@ -135,7 +343,9 @@ flowchart BT
     GEOM --> KNOW
     MODS --> GEOM
     MODEL --> MODS
+    LOOPL --> CORE
     STAGES --> MODEL
+    STAGES --> LOOPL
     LLM --> CORE
     APP --> STAGES
     APP --> LLM
@@ -157,6 +367,10 @@ Rules:
   API changes stay in one place.
 - **Only `sim/` imports MuJoCo and the leg toolkits** (pylinkage,
   leggedsnake), behind the `sim` extra.
+- **Every component reaches the loop the same way.** Proposers implement
+  `Proposer`, checks implement the check contract, and both register with
+  `loop/`. The loop engine knows nothing about LEGO; it runs cycles, records
+  them and learns from them.
 - **`pipeline/` is the only place that knows the order of the components** and
   where findings are routed. Components are functions from artifacts to
   artifacts plus findings; they do not call each other.
@@ -290,11 +504,15 @@ lesson counts in existing traces. New codes always take a stage prefix.
 
 `Lessons` keeps counting `(code, hint)`, now scoped by `stage`, so the
 program planner sees program lessons and the designer sees design lessons.
+The richer lesson store is described in
+[From feedback to lessons](#from-feedback-to-lessons).
 
-## Feedback loops
+## Nested loops
 
-Seven loops, from fastest to slowest. Each one is the same pattern: propose,
-check, feed the findings back, log the attempt.
+The learning loop runs at several speeds at once. Each row below is one use
+of the same engine (or of its search mode, for numeric parameters), with its
+own proposer, checks and budget; all of them write to the same trace and
+feed the same lesson store.
 
 ```mermaid
 flowchart LR
@@ -329,9 +547,10 @@ flowchart LR
 | L4 program | `ProgramSpec` ↔ static checks, dry run, tunables search, tier 2 scenarios | seconds to minutes | after a design passes L5 | no (step 4) |
 | L3 design and physics | design proposal ↔ simulator tier 2 and visual review | minutes | on the best candidate only, with a run budget | no (step 4) |
 | L6 human | user ↔ description, report, renders, clip | minutes to days | at the description and at the end | no |
-| L7 outer | trace → `Lessons` → next run's prompts | across runs | always | yes |
+| L7 outer | trace → lessons and priors → next run's proposers | across runs | always | yes, as frequency counts |
 
-Routing rules, owned by `pipeline/`:
+Routing rules, owned by `pipeline/` and applied by the engine's escalation
+step:
 
 - A finding goes to its `route`. A program-first finding that the program
   stage cannot fix in a few attempts (a budget on the CLI) is re-routed to the
@@ -341,9 +560,9 @@ Routing rules, owned by `pipeline/`:
   planner or the instructions. A change made by the designer re-runs
   everything downstream of the resolved design.
 - Warnings never block. They go into the report.
-- Every loop has a budget (iterations, tier 2 runs, wall time). When a budget
-  runs out, the pipeline stops with the best candidate so far and a report
-  that says which findings are still open; it never loops silently.
+- Every loop has a budget and a stopping rule, as in
+  [Stopping and convergence](#stopping-and-convergence). It never loops
+  silently and never ends with nothing.
 
 ## One design session, end to end
 
@@ -407,18 +626,25 @@ hashes changed.
 
 Proposed target layout, mapped to the components. It is reached step by
 step, not in one move: each package is created by the step that first needs
-it, and existing files move only when the step that touches them starts. That
-keeps the step-1 work free of churn from a restructuring it does not need.
+it, and existing files move only when the step that touches them starts. The
+one early move is the loop engine: it is the core, and every step plugs a
+check into it, so it is extracted as soon as the first new check arrives.
 
 ```
 src/bobthebuilder/
-  core/                    # shared machinery, no domain knowledge
+  core/                    # shared types, no domain knowledge
     findings.py            #   ValidationError (finding) + code registry and default routes
-    trace.py               #   Trace, Attempt            (from loop.py)
-    lessons.py             #   Lessons                   (from loop.py)
     proposer.py            #   Proposer protocol, ScriptedProposer, base context
     artifacts.py           #   schema_version, refs with hashes, run directory
     units.py               #   studs, LDU, mm, degrees
+  loop/                    # the learning loop: the core of the system
+    engine.py              #   propose -> check -> findings -> record -> decide (from loop.py)
+    checks.py              #   check contract and registry, ordered by tier and cost
+    trace.py               #   Attempt record, append-only trace (from loop.py)
+    feedback.py            #   feedback notes: findings grouped by cause, the proposer's reason
+    lessons.py             #   lesson store: distil, validate, apply, retire (from loop.py)
+    search.py              #   numeric parameter search with priors (L2, L4 tunables)
+    stopping.py            #   accept, budget, stagnation, repetition, escalation
   inventory/               # parts knowledge (exists)
     parts.py  catalog.py   #   Part, Inventory, Catalog (exist)
     rebrickable.py         #   import the real 31313 inventory from rb.db (step 1)
@@ -470,9 +696,10 @@ What moves where, and when:
 | Today | Target | When |
 |---|---|---|
 | `spec.py` (`RobotSpec`, `ModuleInstance`, `Port`) | `design/schema.py`, with `Port` in `model/bindings.py` | step 3 (the LLM designer extends the spec) |
-| `loop.py`: `Trace`, `Attempt`, `Lessons` | `core/trace.py`, `core/lessons.py` | when a second loop needs them (step 2's search or step 4's program loop) |
-| `loop.py`: `ProposalContext`, `Proposer` | `core/proposer.py` (base) + `design/loop.py` (design context) | same |
-| `loop.py`: `run_design_loop` | `design/loop.py` | step 3 |
+| `loop.py`: `Trace`, `Attempt`, `Lessons` | `loop/trace.py`, `loop/lessons.py` | first new check (step 1's geometry, unless its design doc defers it) |
+| `loop.py`: the cycle inside `run_design_loop` | `loop/engine.py`, with checks registered instead of one `validate` call | first new check (step 1's geometry, unless its design doc defers it) |
+| `loop.py`: `ProposalContext`, `Proposer` | `core/proposer.py` (base) + `design/loop.py` (design context) | first new check (step 1's geometry, unless its design doc defers it) |
+| `loop.py`: `run_design_loop` | `design/loop.py`, a thin wrapper that sets up the engine for the designer | first new check (step 1's geometry, unless its design doc defers it) |
 | `proposers.py`: `ScriptedProposer` | `core/proposer.py` (tests use it everywhere) | same as `Proposer` |
 | `proposers.py`: `ClaudeProposer`, `extract_json` | `llm/claude.py` | step 3 |
 | `validators/base.py`: `ValidationError` | `core/findings.py` | when the first non-designer check is written |
@@ -513,6 +740,8 @@ task ──► Proposer ──► RobotSpec ──► resolve + validate ──�
 - The `hint` is written for the proposer ("Set
   gear_center_distance_studs=1.5."). `Lessons` surfaces the most frequent
   `(code, hint)` pairs from `.bob/trace.jsonl` in the next run's prompt.
+  This is the first version of the learning loop: propose, validate, feed
+  the findings back, record every attempt, learn across runs.
 - Pybricks codegen reads ports and geometry from the same `ResolvedSpec`, so
   the program cannot drift from the design.
 
@@ -540,6 +769,16 @@ to it, so the next step starts from the current version.
 | 3. LLM designer with shells | `design/`, `llm/`, `modules/shells/` | `DesignProposal`, coverage, allocation, `BUDGET_*`, `FORM_*`, the design report |
 | 4. Codegen + MuJoCo | `program/`, `sim/dynamic.py`, `sim/pybricks_shim/`, `pipeline/` | `ProgramSpec`, bindings, module drivers, `SimReport`, finding routing |
 | 5. Description + instructions | `describe/`, `media/`, `build/` pages | `RobotDescription`, `BuildPlan` with invariants, `build_steps` |
+
+Each step also grows the learning loop, because each step adds a check:
+
+| Step | The loop gains |
+|---|---|
+| 1. Geometry | The engine and check registry extracted from `run_design_loop`; `stage`, `diff`, `checks_run` and `feedback` in the trace; `GEOM_*` checks plugged in |
+| 2. Leg module + kinematic sim | Search mode with priors (L2); tier 1 checks; the score; stagnation and repetition stopping |
+| 3. LLM designer | The lesson store with distillation and validation; feedback notes written by the proposer; budget and coverage checks |
+| 4. Codegen + MuJoCo | A second user of the engine (the program planner); routing and escalation between designer and program; tier 2 and visual checks |
+| 5. Description + instructions | A third user (the describer); buildability checks in full; the human loop (L6) wired to the trace, so user edits are recorded as feedback too |
 
 Buildability checks (`BUILD_BLOCKED`, `BUILD_FLOATING`, `BUILD_CABLE`) need
 only placed parts and their insertion axes, so they can start as soon as
@@ -578,6 +817,16 @@ step 1's geometry exists, well before step 5 makes pages.
 8. **Pybricks firmware.** v4 (native on the EV3, async multitasking) or the
    ev3dev-based 2.0. Decided in step 4; only `program/codegen` and the shim
    depend on it.
-9. **Single package.** One Python distribution with extras (proposed), or
+9. **Lesson validation.** How many runs a lesson needs before it counts as
+   confirmed, and whether to test lessons on purpose (run the same goal with
+   and without a lesson) or only measure them on ordinary runs.
+10. **Bad lessons.** A wrong lesson repeats its mistake in every later run.
+    Retiring on measured effect is the main guard; whether the user should
+    also review new lessons before they are confirmed is open.
+11. **Feedback note authorship.** Whether the proposer writes the reason for
+    its next change (cheap, but self-reported) or the engine infers it from
+    the diff and the findings that disappeared (objective, but shallower).
+    Both are proposed; which one lessons trust more is to be measured.
+12. **Single package.** One Python distribution with extras (proposed), or
    separate packages per component. One package until a component needs to
    be released or run on its own.
