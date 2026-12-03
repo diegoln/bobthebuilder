@@ -63,13 +63,16 @@ Details and scripts: [spikes/01-geometry-pyldraw3/](../../../spikes/01-geometry-
 ## Anchored working hypothesis
 
 Step 1 makes one module, `drivebase.2wd`, produce a placed LDraw sub-model
-built from real part geometry, attaches one sensor module to one of its posed
-sockets, and adds geometry checks that run inside the existing design loop,
-so their findings reach the proposer, the trace and `Lessons` in the shared
-finding format. Success is a `model.mpd` for that pair that opens in an LDraw
-editor, has every part connected and no collisions, matches the parts list
-`resolve` gives today, and a scripted loop run where a bad attachment is
-reported as a `GEOM_` finding and fixed on the next attempt.
+built from real part geometry, and adds geometry checks that run inside the
+existing design loop, so their findings reach the trace and `Lessons` in the
+shared finding format. Success is measured on a single generation, as the
+owner set it (see Answers): the code writes the drive base as a `model.mpd`
+that opens in an LDraw viewer and looks right, every part is in the real
+31313 inventory, the validator approves it, and when the model is broken on
+purpose (a missing pin, two overlapping parts, a gear at the wrong distance)
+the validator rejects it and names the part and place. Iterating on designs
+(propose, check, fix) comes with the designer in step 3; step 1 only makes
+sure its findings are already in the shape that loop learns from.
 
 ### Geometry contracts proposed
 
@@ -128,10 +131,12 @@ names a socket, a module or a parameter.
 
 - In: `geometry/` (units, poses, placed parts, pyldraw3 wrapper, collision,
   connectivity, gear and cable checks); EV3 connector overrides in
-  `data/overrides/`; `place` on the module contract; `drivebase.2wd` and one
-  sensor module placed; the real 31313 inventory from Rebrickable data; the
+  `data/overrides/`; `place` on the module contract; `drivebase.2wd` placed; the real 31313 inventory from Rebrickable data; the
   gear-distance fix; `model.mpd` and `bom.json` written by `bob design`.
-- Not in: building instructions and rendering (step 5), mechanisms and
+- Open for the Goldfish: whether to also place one sensor module on a
+  drive-base socket. It is the only way to test socket poses and collisions
+  between modules in step 1, but the success criterion does not need it.
+- Not in: a physical build; iterating on designs (step 3); building instructions and rendering (step 5), mechanisms and
   simulation (steps 2 and 4), legs and shells (steps 2 and 3), LLM prompt
   changes beyond what the new findings need, moving packages the step does
   not touch.
@@ -142,12 +147,13 @@ names a socket, a module or a parameter.
    part (guards against finding 3 above).
 2. `drivebase.2wd.place()` with default and extreme parameters: no collision,
    one connected component, sockets on grid, part counts equal to `resolve`'s.
-3. Sensor on the front socket: no collision. Sensor on a socket chosen to
-   collide: `GEOM_COLLISION` with a spec-level hint.
+3. Broken on purpose, each rejected with the part and place named: a pin
+   removed (`GEOM_UNCONNECTED`), two parts overlapping (`GEOM_COLLISION`), a
+   gear moved off its mesh distance (`GEOM_GEAR_MESH`).
 4. Gear pairs: 12/36 at 3 studs passes, at 1.5 studs fails.
-5. Loop: a `ScriptedProposer` makes the colliding attachment first and the
-   fixed one second; the run ends clean, the trace holds the `GEOM_COLLISION`
-   attempt, and `Lessons` lists it.
+5. Loop wiring only: a `ScriptedProposer` run whose spec triggers a `GEOM_`
+   finding writes it to `.bob/trace.jsonl`, and `Lessons` counts it. No
+   multi-attempt design iteration is tested in step 1.
 6. `model.mpd` parses back with pyldraw3 into the same parts and poses.
 
 ## Questions for the owner
@@ -155,9 +161,7 @@ names a socket, a module or a parameter.
 EGM asks these open-ended, in chat, before any Goldfish runs. Answer in any
 form; the answers go into this section.
 
-1. What would convince you that step 1 worked? For example, opening
-   `model.mpd` in Studio and seeing what you would build, building it from the
-   kit, or only that the checks and tests pass.
+1. What would convince you that step 1 worked? (answered)
 2. Is there a reference build we should match for the drive base, such as one
    of the official 31313 models or something you built yourself?
 3. Where should the geometry tests run, given that this cloud session cannot
@@ -167,7 +171,17 @@ form; the answers go into this section.
 
 ### Answers
 
-(none yet)
+1. **Success criterion** (Dec 3, by voice, confirmed with "Sim"). Step 1 is
+   geometry only; legs stay in step 2. Success is one generation, no
+   iteration: the code produces the two-wheel drive base as an LDraw file
+   that opens in a viewer and looks right; all parts match the real 31313
+   inventory; the validator approves it; when broken on purpose (a missing
+   pin, two overlapping parts, a gear at the wrong distance) it rejects it and
+   says exactly where. No physical build is needed. The geometry checks still
+   feed the trace and lessons; real iteration comes with the designer in
+   step 3.
+
+Answers 2 to 4: pending.
 
 ## Readiness gate
 
