@@ -49,6 +49,12 @@ Before building any of these, see [docs/prior-art.md](docs/prior-art.md): what
 already exists (libraries, data, papers) for each component, what we reuse,
 and what is left to build.
 
+Each step of the build order is designed and reviewed with the
+Elephant-Goldfish workflow before it is implemented; the step docs, their
+review files and how the workflow runs here are in
+[docs/design/](docs/design/README.md). Step 1 (geometry) is in
+[docs/design/01-geometry/](docs/design/01-geometry/brainstorm_intake.md).
+
 ## MVP scope
 
 "Describe a task (line following, pick up a cube, sumo) → a robot assembled from

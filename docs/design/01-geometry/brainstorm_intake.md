@@ -1,0 +1,176 @@
+# Step 1, geometry: brainstorm intake
+
+* **Author:** Elephant (Claude), for Diego
+* **Date:** 2026-12-03
+* **EGM phase:** Brainstorm, step 1 (clarification). Waiting on the owner's
+  answers and the readiness gate. No Goldfish has run yet.
+
+This file is our addition to EGM (see [../README.md](../README.md#where-we-adapt-egm-and-why)):
+it holds the context, the spike results, the anchored working hypothesis and
+the open questions, so the owner can answer them by voice or in writing.
+Once the owner confirms "Review with Goldfishes", the seven brainstorm lenses
+read this file and the files it links, and EGM writes `concepts_brief.md` next
+to it.
+
+## Context the hypothesis rests on
+
+- [architecture.md](../../architecture.md) sets the shared contracts: the LLM
+  composes modules and parameters, code places parts; one `ResolvedDesign` is
+  the source of truth; every check reports in one finding shape; artifacts are
+  versioned files; only `geometry/` imports pyldraw3. It leaves the geometry
+  contracts (poses, units, sockets, placed parts) to this step.
+- The owner's core principle (Dec 3): the system is a self-learning loop. It
+  tries a design, checks or simulates it, sees where it fails, records the
+  feedback and tries again. Today's loop is `run_design_loop`: proposer →
+  resolve + validate → findings back to the proposer, every attempt logged to
+  `.bob/trace.jsonl`, and the most frequent `(code, hint)` pairs fed to the
+  next run as `Lessons`. Step 1's checks must be part of that loop, not a side
+  tool.
+- [prior-art.md](../../prior-art.md): pyldraw3 (GPL-3.0) is the placement and
+  connection layer, chosen by the owner for technical robustness. Step 1 wraps
+  it, adds EV3 connector overrides and gear rules, and loads the real 31313
+  inventory from Rebrickable's public data.
+- [designer.md](../../designer.md#modules-extended): sockets are named and carry
+  grid poses; a module gains `place(params)`; `GEOM_COLLISION`,
+  `GEOM_SOCKET_OFF_GRID` and `GEOM_CABLE_REACH` are already named.
+
+## What the spike showed
+
+Details and scripts: [spikes/01-geometry-pyldraw3/](../../../spikes/01-geometry-pyldraw3/).
+
+1. pyldraw3 1.7.0 has what step 1 needs: typed connectors per part, connector
+   overrides, contact and connection graphs, gaps between near connectors,
+   snap candidates with the transform that seats a part, a bill of materials
+   and an instruction builder for later.
+2. Snapping a pin onto a 7-hole beam worked: pyldraw3 found the pin-to-hole
+   candidate and the transform that seats it.
+3. pyldraw3's coverage flag said "complete" for a beam that showed one of its
+   seven holes (only the shadow data was loaded). So tests must assert the
+   expected connector count per part, and the official LDraw part files are a
+   hard requirement.
+4. 29 of our 49 catalog parts have LDCad shadow data. None of the EV3
+   electronics (brick, motors, sensors, cables) do, nor wheels 56145c02 and
+   56908c01; our override table has to cover them.
+5. Not shown, because the cloud session cannot download the official LDraw
+   library (its host is blocked there): a placed two-wheel drive base, and
+   whether connector inference finds every hole on our beams.
+6. Found while reading the code, not by the spike: `check_gears` requires
+   gears to sit `(t1 + t2) / 32` studs apart. LEGO Technic gears mesh at
+   `(t1 + t2) / 16` studs (two 24-tooth gears sit 3 studs apart; an 8-tooth and
+   a 24-tooth sit 2 studs apart), so the check accepts distances that are half
+   the real ones. Placement would show this at once; the fix belongs in step 1.
+
+## Anchored working hypothesis
+
+Step 1 makes one module, `drivebase.2wd`, produce a placed LDraw sub-model
+built from real part geometry, attaches one sensor module to one of its posed
+sockets, and adds geometry checks that run inside the existing design loop,
+so their findings reach the proposer, the trace and `Lessons` in the shared
+finding format. Success is a `model.mpd` for that pair that opens in an LDraw
+editor, has every part connected and no collisions, matches the parts list
+`resolve` gives today, and a scripted loop run where a bad attachment is
+reported as a `GEOM_` finding and fixed on the next attempt.
+
+### Geometry contracts proposed
+
+These are proposals for the Goldfish to attack, not decisions. The owner
+approves them in the draft.
+
+- **Units.** Inside `geometry/` and in every placed artifact, LDraw units
+  (LDU): 1 stud = 20 LDU = 8 mm, 1 plate = 8 LDU. Module parameters the LLM
+  sees stay in studs and millimetres, as today. `core/units.py` converts. The
+  Technic half-stud grid is then whole multiples of 10 LDU.
+- **Frame.** LDraw's own axes, unchanged (−Y is up), so pyldraw3, LDraw files
+  and our types agree. The simulator converts to its own frame when it is
+  written (step 4).
+- **Pose.** A position (x, y, z in LDU) and a 3×3 rotation matrix, composable
+  and invertible. A part may have any rotation; a socket or mount must use one
+  of the 24 axis-aligned rotations and a position on the 10 LDU grid,
+  otherwise `GEOM_SOCKET_OFF_GRID`.
+- **PlacedPart.** A module-local id (`beam_left`), LDraw part id, colour and
+  pose. Instance prefixes (`drive/beam_left`) are added at assembly.
+- **Socket.** Today's name, kind and load class, plus a pose in the module
+  frame and the connector it offers (a row of pin holes, an axle, a beam face).
+- **Mount.** Each attachable module declares the pose of its mount frame.
+  Attaching module B to socket S of module A places B at
+  `A.pose ∘ S.pose ∘ inverse(B.mount)`.
+- **SubModel**, the output of `place(params)`: placed parts, posed sockets,
+  the mount, devices and gear pairs that name the placed parts they use, so
+  checks read positions instead of declared numbers.
+- **One source of truth.** For a module that has `place`, `resolve` derives
+  its part counts from the placed parts. Modules without `place` keep their
+  hand-written counts until they are ported.
+- **Only `geometry/` imports pyldraw3**, behind the `geometry` extra. The core
+  install and today's tests keep working without it; geometry tests are
+  skipped when the LDraw library is absent.
+
+### Checks and how they feed the loop
+
+New checks are pure functions that return today's `ValidationError` with
+`stage="geometry"` and `route="designer"` (architecture.md's shared format).
+They are called from `validate()`, so `run_design_loop` already sends their
+findings to the proposer, writes them to `.bob/trace.jsonl` and counts them in
+`Lessons`. Proposed codes:
+
+| Code | Fires when | Hint, written at the level the proposer can change |
+|---|---|---|
+| `GEOM_COLLISION` | Two parts that are not connected to each other overlap (oriented boxes from part geometry, with a small tolerance) | Names the two module instances and a spec-level fix: another socket, or a parameter range that clears |
+| `GEOM_SOCKET_OFF_GRID` | A socket or mount pose is off the half-stud grid or not axis-aligned | A module bug: the hint says so, and the finding is not counted as a lesson for the proposer |
+| `GEOM_UNCONNECTED` | A part, or a whole module, has no confirmed connection path to the root | Same as above when it is inside a module; between modules, names the socket |
+| `GEOM_GEAR_MESH` | Placed gear axes are not `(t1 + t2) / 16` studs apart, or not parallel | Names the gear pair and the parameter to change |
+| `GEOM_CABLE_REACH` | Port-to-device distance is longer than the longest free kit cable (25, 35, 50 cm) | Names the device and suggests a socket nearer the brick |
+
+The hint is the part that matters for learning: the LLM never moves parts,
+so a hint that says "move the pin" teaches it nothing. Each geometry hint
+names a socket, a module or a parameter.
+
+### Scope
+
+- In: `geometry/` (units, poses, placed parts, pyldraw3 wrapper, collision,
+  connectivity, gear and cable checks); EV3 connector overrides in
+  `data/overrides/`; `place` on the module contract; `drivebase.2wd` and one
+  sensor module placed; the real 31313 inventory from Rebrickable data; the
+  gear-distance fix; `model.mpd` and `bom.json` written by `bob design`.
+- Not in: building instructions and rendering (step 5), mechanisms and
+  simulation (steps 2 and 4), legs and shells (steps 2 and 3), LLM prompt
+  changes beyond what the new findings need, moving packages the step does
+  not touch.
+
+### Test plan, first cut
+
+1. Per part: connector counts match a hand-checked table for every catalog
+   part (guards against finding 3 above).
+2. `drivebase.2wd.place()` with default and extreme parameters: no collision,
+   one connected component, sockets on grid, part counts equal to `resolve`'s.
+3. Sensor on the front socket: no collision. Sensor on a socket chosen to
+   collide: `GEOM_COLLISION` with a spec-level hint.
+4. Gear pairs: 12/36 at 3 studs passes, at 1.5 studs fails.
+5. Loop: a `ScriptedProposer` makes the colliding attachment first and the
+   fixed one second; the run ends clean, the trace holds the `GEOM_COLLISION`
+   attempt, and `Lessons` lists it.
+6. `model.mpd` parses back with pyldraw3 into the same parts and poses.
+
+## Questions for the owner
+
+EGM asks these open-ended, in chat, before any Goldfish runs. Answer in any
+form; the answers go into this section.
+
+1. What would convince you that step 1 worked? For example, opening
+   `model.mpd` in Studio and seeing what you would build, building it from the
+   kit, or only that the checks and tests pass.
+2. Is there a reference build we should match for the drive base, such as one
+   of the official 31313 models or something you built yourself?
+3. Where should the geometry tests run, given that this cloud session cannot
+   download the LDraw library: on your laptop, in GitHub Actions, or should
+   the library's host be allowed for these sessions?
+4. Anything in the contracts above that already looks wrong to you?
+
+### Answers
+
+(none yet)
+
+## Readiness gate
+
+When the questions above are answered, the Elephant restates the hypothesis
+and asks the single EGM question: "Review with Goldfishes" or "Clarify
+additional constraints". Only then do the brainstorm lenses run.
