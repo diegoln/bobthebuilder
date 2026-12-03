@@ -45,6 +45,10 @@ its own spec:
    actions, behaviours as state machines, tunables, safety, tests) is compiled
    to the Pybricks program, which is iterated against the simulator.
 
+Before building any of these, see [docs/prior-art.md](docs/prior-art.md): what
+already exists (libraries, data, papers) for each component, what we reuse,
+and what is left to build.
+
 ## MVP scope
 
 "Describe a task (line following, pick up a cube, sumo) → a robot assembled from
