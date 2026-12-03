@@ -162,8 +162,7 @@ EGM asks these open-ended, in chat, before any Goldfish runs. Answer in any
 form; the answers go into this section.
 
 1. What would convince you that step 1 worked? (answered)
-2. Is there a reference build we should match for the drive base, such as one
-   of the official 31313 models or something you built yourself?
+2. Is there a reference build we should match for the drive base? (answered)
 3. Where should the geometry tests run, given that this cloud session cannot
    download the LDraw library: on your laptop, in GitHub Actions, or should
    the library's host be allowed for these sessions?
@@ -181,7 +180,16 @@ form; the answers go into this section.
    feed the trace and lessons; real iteration comes with the designer in
    step 3.
 
-Answers 2 to 4: pending.
+2. **Reference model** (Dec 3, by voice): "vamos usar o padrão", use the
+   standard driving base as the reference for `drivebase.2wd`. Open point for
+   the Elephant to check before the draft: as far as we know, the five main
+   models in the 31313 manuals (EV3RSTORM, GRIPP3R, R3PTAR, SPIK3R, TRACK3R)
+   do not include a plain two-wheel driving base; the widely used "driving
+   base" is from the EV3 Education core set 45544, which has different parts.
+   If no driving base exists for 31313, the reference is a two-wheel base
+   built only from 31313 parts, laid out like the Education one.
+
+Answers 3 and 4: pending.
 
 ## Readiness gate
 
