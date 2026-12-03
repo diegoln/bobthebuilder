@@ -8,7 +8,7 @@ contracts and only specifies what its step adds.
 
 | Step | Folder | EGM phase | Approved doc |
 |---|---|---|---|
-| 1. Geometry | [01-geometry/](01-geometry/) | Review fixes applied, waiting on the owner's approval: [design draft](01-geometry/design_draft.md), [consolidated review](01-geometry/consolidated_review_report.md) and [resolution](01-geometry/goldfish_review_report.md) | not yet |
+| 1. Geometry | [01-geometry/](01-geometry/) | Approved 2026-12-03 after review ([consolidated review](01-geometry/consolidated_review_report.md), [resolution](01-geometry/goldfish_review_report.md)) | [01-geometry.md](01-geometry.md) |
 
 ## How EGM runs in this repo
 

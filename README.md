@@ -53,7 +53,7 @@ Each step of the build order is designed and reviewed with the
 Elephant-Goldfish workflow before it is implemented; the step docs, their
 review files and how the workflow runs here are in
 [docs/design/](docs/design/README.md). Step 1 (geometry) is in
-[docs/design/01-geometry/](docs/design/01-geometry/brainstorm_intake.md).
+[docs/design/01-geometry.md](docs/design/01-geometry.md).
 
 ## MVP scope
 
