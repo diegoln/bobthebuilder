@@ -24,7 +24,8 @@ well-defined pieces under constraints. So bobthebuilder works like a compiler:
 6. **Outputs** — LDraw `.mpd`, step-by-step instructions (LPub3D/Studio), BOM,
    and a Pybricks program with ports and geometry already wired in.
 
-See [docs/architecture.md](docs/architecture.md).
+See [docs/architecture.md](docs/architecture.md), and [docs/description-stage.md](docs/description-stage.md)
+for the planned stage that describes a robot from photos and video before design.
 
 ## MVP scope
 
