@@ -25,8 +25,9 @@ well-defined pieces under constraints. So bobthebuilder works like a compiler:
    and a Pybricks program with ports and geometry already wired in.
 
 See [docs/architecture.md](docs/architecture.md) for the design loop as it is
-today. The planned pipeline for robots that imitate something you have seen
-has three stages, each with its own spec:
+today and how the planned components fit together. The planned pipeline for
+robots that imitate something you have seen has five components, each with
+its own spec:
 
 1. [Description](docs/description-stage.md): photos, video and notes of a
    reference machine become a LEGO-free description of its form, motions,
@@ -35,7 +36,14 @@ has three stages, each with its own spec:
    3D model, bill of materials, program), balancing function and looks.
 3. [Simulator](docs/simulator.md): the design is checked in kinematic and
    physics simulation, with the program in the loop, before anyone builds it;
-   its findings go back to the designer.
+   findings about the body go back to the designer, findings about behaviour
+   go to the program stage.
+4. [Build model and instructions](docs/build-instructions.md): the placed
+   model becomes renders, a checked build order and step-by-step instructions
+   (PDF and HTML), plus the cable map and the start pose.
+5. [Program](docs/program.md): a program specification (bindings, module
+   actions, behaviours as state machines, tunables, safety, tests) is compiled
+   to the Pybricks program, which is iterated against the simulator.
 
 ## MVP scope
 

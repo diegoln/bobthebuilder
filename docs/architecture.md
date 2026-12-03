@@ -1,5 +1,51 @@
 # Architecture
 
+## Pipeline (planned)
+
+For robots that imitate something the user has seen, bobthebuilder is planned
+as five components, each with its own spec. All of them are proposals; what
+runs today is the design loop described further down.
+
+```
+reference media ──► 1. Description ──► RobotDescription
+                                             │
+                                             ▼
+                        ┌──────────── 2. Designer ◄──────────── design-level findings ─┐
+                        │           (modules, model, BOM)                               │
+                        │                 │          │                                  │
+                        │   BUILD_* ◄─────┤          ▼                                  │
+                        │                 │   5. Program ──► main.py ──► 3. Simulator ──┤
+                        │                 │   (ProgramSpec)   ▲                         │
+                        │                 │        └──── program-level findings ◄───────┘
+                        │                 ▼
+                        └──► 4. Build model and instructions (renders, build order, PDF/HTML)
+```
+
+| # | Component | Spec | Turns | Into |
+|---|---|---|---|---|
+| 1 | Description | [description-stage.md](description-stage.md) | Photos, video, notes | A LEGO-free `RobotDescription` |
+| 2 | Designer | [designer.md](designer.md) | Description + kit | `DesignProposal`: modules, placed 3D model, mechanism, BOM, coverage |
+| 3 | Simulator | [simulator.md](simulator.md) | Design + program | `SimReport`: findings in the validator error shape |
+| 4 | Build model and instructions | [build-instructions.md](build-instructions.md) | Placed model | Renders, buildability findings, `BuildPlan`, instructions |
+| 5 | Program | [program.md](program.md) | Design + build invariants + description | `ProgramSpec` and the Pybricks `main.py` |
+
+How they fit:
+
+- **One source of truth.** The model, the mechanism, the build plan and the
+  program all come from the same resolved design, so they cannot disagree.
+- **Two loops around the simulator.** Findings about the body (falls,
+  stalls, collisions) go to the designer; findings about behaviour (wrong
+  reaction, wrong tempo) go to the program stage, which can fix them without
+  touching the build. Buildability findings (`BUILD_*`) also go to the
+  designer.
+- **Shared contract.** Every check in every component returns
+  `ValidationError{code, message, module, hint, severity}` and every attempt
+  goes to `.bob/trace.jsonl`, so `Lessons` works across all of them.
+- **Build invariants** (crank phase, start pose) are written by component 4,
+  assumed by component 5 and used as the starting state by component 3.
+
+## The design loop today
+
 ```
 task prompt
    │
@@ -51,4 +97,11 @@ are literally the most frequent `(code, hint)` pairs in the trace.
   carry grid poses.
 - Simulator: GearsBot-style JS sim, MuJoCo, or Webots. Proposed in
   [simulator.md](simulator.md): MuJoCo, with module-level mechanism models.
-- Instruction generation: LPub3D CLI vs. our own step ordering.
+- Instruction generation: LPub3D CLI vs. our own step ordering. Proposed in
+  [build-instructions.md](build-instructions.md): our own step ordering
+  (disassembly planning on module build orders), written as standard LDraw
+  steps, with LPub3D or our own HTML laying out the pages.
+- Program generation beyond set-up code. Proposed in [program.md](program.md):
+  a `ProgramSpec` (bindings, module actions, behaviours as state machines,
+  tunables, safety, tests) compiled to Pybricks and iterated against the
+  simulator.

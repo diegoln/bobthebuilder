@@ -74,8 +74,9 @@ Two conclusions:
 | Input | From | Notes |
 |---|---|---|
 | `mechanism.json` | designer | Bodies with mass and collision boxes, joints, closed-loop constraints, motors and the joint each drives through a ratio, sensor poses. Joined from each module's `MechanismFragment` at its socket pose. |
-| `main.py` | designer (codegen) | The Pybricks program, unchanged. |
+| `main.py` | [program stage](program.md) | The Pybricks program, unchanged. Its tests are where the behaviour scenarios come from. |
 | `model.mpd` | designer | Only for rendering; physics does not read it. |
+| Start pose | [build plan](build-instructions.md#build-invariants-and-the-start-pose) | Joint angles every scenario starts from, the same ones the builder sets and the program assumes. |
 | `RobotDescription` | description stage | Where the targets come from (tempo, range, gait, behaviours, priorities). |
 | Scenarios | generated from the description, editable | See below. |
 
@@ -246,7 +247,10 @@ All are `ValidationError`s; hints are written for the proposer, as today.
    numbers against tier 1 metrics and only hands over candidates that pass.
 3. Tier 2 and the visual review run on the best candidate. Errors go back to
    the proposer as `previous_errors`, with the tier and scenario in the
-   message, like any validator error.
+   message, like any validator error. Findings about behaviour
+   (`SIM_BEHAVIOUR_MISMATCH`, `SIM_TEMPO`) go first to the
+   [program stage](program.md#the-loop-with-the-simulator), which can fix them
+   without changing the build.
 4. Every run is appended to `.bob/trace.jsonl`; `Lessons` counts simulator
    codes too, so "walkers with legs over 2× body height fall" becomes a rule
    the proposer sees before its first attempt.
@@ -305,8 +309,8 @@ Illustrative values.
 3. **Tier 2, `fire_at_target_front`:** stops in 0.4 s and fires twice with
    sound and light, but the head stops 22° off: the IR sensor gives distance,
    not direction. `SIM_BEHAVIOUR_MISMATCH`; the hint suggests sweeping the head
-   and aiming at the shortest distance. The designer changes the behaviour
-   plan (a program change, no rebuild); the rerun passes.
+   and aiming at the shortest distance. The program stage changes the
+   behaviour (a program change, no rebuild); the rerun passes.
 4. **Visual review:** "reads as a walking quadruped with a turning head; legs
    look short for an AT-AT". Reported as a warning with the clip.
 5. **Report to the user:** builds and walks, behaviours work, legs shorter

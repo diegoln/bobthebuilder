@@ -250,9 +250,13 @@ Code, no LLM:
 - **Mechanism model:** module fragments joined at their sockets into one
   model for the simulator (see [simulator.md](simulator.md)).
 - **BOM:** derived from the placed parts, checked against the kit.
-- **Program:** Pybricks code from ports, ratios and the behaviour plan.
-- **Instructions:** later; LPub3D or Studio's instruction maker can read the
-  `.mpd`. Build order per module is a reasonable first cut.
+- **Program:** produced by the [program stage](program.md) from the
+  design's bindings and module actions, the description's behaviours and this
+  stage's coverage.
+- **Instructions:** produced by the
+  [build model and instructions stage](build-instructions.md), starting from
+  a build order each module ships; its buildability checks (`BUILD_*`) come
+  back to the designer like any other validator error.
 - **Design report:** kept / faked / dropped, with reasons, the open
   uncertainties from the description, and the simulator's verdict.
 
@@ -410,7 +414,10 @@ Points worth noticing:
 
 Codegen turns this into a Pybricks state machine. Module roles
 (`legs.walk`, `neck.aim_at`) are small functions each module ships with, so
-the program uses the same ratios and limits as the build.
+the program uses the same ratios and limits as the build. Proposed in
+[program.md](program.md): this behaviour plan moves into the program stage's
+`ProgramSpec`, while the designer keeps deciding coverage (what is kept,
+faked or dropped).
 
 ### Report (what the user reads)
 
@@ -438,4 +445,4 @@ the program uses the same ratios and limits as the build.
    write the report.
 5. **Scale.** Who fixes absolute size: the brick (default), the user, or the
    proportions.
-6. **Instructions.** Our own build order per module vs LPub3D vs Studio.
+6. **Instructions.** Proposed in [build-instructions.md](build-instructions.md).
