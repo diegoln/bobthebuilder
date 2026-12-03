@@ -8,7 +8,7 @@ contracts and only specifies what its step adds.
 
 | Step | Folder | EGM phase | Approved doc |
 |---|---|---|---|
-| 1. Geometry | [01-geometry/](01-geometry/) | Brainstorm, step 4 (hand-off gate): [concepts brief](01-geometry/concepts_brief.md) | not yet |
+| 1. Geometry | [01-geometry/](01-geometry/) | Review, consolidated flow: [design draft](01-geometry/design_draft.md), from the [concepts brief](01-geometry/concepts_brief.md) and the owner's four decisions | not yet |
 
 ## How EGM runs in this repo
 
@@ -71,6 +71,12 @@ step folder:
    under `src/`), and the spike under `spikes/`. Never this chat or the
    owner's messages: what the owner decided is written into the step files
    first, so a Goldfish sees it as part of the document.
+6. **Step 1 ran the draft and the review without stopping in between.** The
+   owner approved the four concepts-brief decisions and asked for the whole
+   draft at once and then the Goldfish review. The five review stages ran in
+   EGM's consolidated (uninterrupted) flow: each stage's reviewers read the
+   same draft, and findings are resolved together with the owner after
+   `consolidated_review_report.md`, not between stages.
 
 ### What each Goldfish checks
 
