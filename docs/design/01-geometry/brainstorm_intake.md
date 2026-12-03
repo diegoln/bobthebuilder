@@ -2,8 +2,8 @@
 
 * **Author:** Elephant (Claude), for Diego
 * **Date:** 2026-12-03
-* **EGM phase:** Brainstorm, step 2 (Goldfish review). All four questions
-  answered; the brainstorm lenses run on this file.
+* **EGM phase:** Brainstorm, step 4 (hand-off gate). The lenses ran on this
+  file; their synthesis is [concepts_brief.md](concepts_brief.md).
 
 This file is our addition to EGM (see [../README.md](../README.md#where-we-adapt-egm-and-why)):
 it holds the context, the spike results, the anchored working hypothesis and
@@ -126,6 +126,56 @@ findings to the proposer, writes them to `.bob/trace.jsonl` and counts them in
 The hint is the part that matters for learning: the LLM never moves parts,
 so a hint that says "move the pin" teaches it nothing. Each geometry hint
 names a socket, a module or a parameter.
+
+### What the adversarial contract review changed
+
+The owner asked (answer 4) for an adversarial reviewer to attack the contracts
+and checks above instead of reading them himself. It ran as a fresh Goldfish
+with EGM's design critic persona, scoped to the two sections above. It found 3
+blockers, 13 majors and 7 nits; the full list is in
+[concepts_brief.md](concepts_brief.md#reviewer-reports). It confirmed the
+gear arithmetic, the 24 axis-aligned rotations and the attach algebra. The
+contracts above stay as written, as the record of what was reviewed; these are
+the changes the draft starts from:
+
+- **Allowed contacts.** `GEOM_COLLISION` as written fires on every correct
+  gear mesh, on the caster ball in its socket and on an axle turning in a
+  round hole. Collision skips declared contact classes (gear pairs, ball and
+  socket, axle in round hole), and parts whose box is mostly empty (L-beams,
+  motors, the brick) get a finer shape.
+- **Intended connections.** Removing one pin rarely disconnects anything,
+  because most joints have two. `place()` declares each intended connection
+  (part, hole) to (part, hole), and a new `GEOM_CONNECTION_MISSING` reports
+  any that pyldraw3 does not confirm, naming both parts and the hole.
+  `GEOM_UNCONNECTED` stays as the backstop for whole parts.
+- **Who can fix it.** `stage="geometry"` is not a stage in architecture.md.
+  Findings use `stage="designer"`, and every finding from inside one module
+  gets a new route for the module author: the proposer never sees it,
+  `Lessons` never counts it, and the loop stops instead of burning attempts.
+- **Facing convention.** The attach formula needs a stated convention: a
+  socket's +Z points out of its module, a mount's +Z points out of its module
+  toward the parent, and attach is `A ∘ S ∘ Rx(180°) ∘ inverse(M)`. A test
+  checks that a mounted sensor ends up outside the drive base.
+- **One user per socket** unless the socket lists several slots, checked
+  before geometry runs.
+- **Geometry numbers come from placement.** Axle track, wheel diameter and
+  ratios that codegen reads are measured from the placed parts; continuous
+  millimetre parameters become grid choices.
+- **Gear rule by class.** Parallel spur gears at `(t1 + t2) / 16` studs and
+  in the same plane; the kit's double-bevel gears may also mesh at 90°; the
+  worm gear has its own rule. `gear_center_distance_studs` leaves the LLM's
+  parameters, because code places the gears.
+- **No silent skips.** When geometry cannot run, a `GEOM_SKIPPED` warning and
+  `checks_run` say so; `place()` and the pose types never import pyldraw3.
+- **Stable hints.** Hints are fixed templates per code, module and socket, so
+  `Lessons` can count them; part ids and positions go in the message.
+- **Ids that survive the file.** Each part line in `model.mpd` carries a
+  `0 !BOB ID` comment; socket rotations are exact integer matrices; poses are
+  compared with one named tolerance.
+- **Smaller items** for the draft: retention (an axle needs a stop at both
+  ends), cables matched against the kit's pool of cables, an LDraw to
+  Rebrickable id table, handedness stated (determinant +1), a per-part anchor
+  connector, a pose on each device for where it points.
 
 ### Scope
 
