@@ -47,5 +47,8 @@ are literally the most frequent `(code, hint)` pairs in the trace.
 ## Open questions
 
 - Attachment-point model: grid coordinates on Technic beams vs. named sockets.
-- Simulator: GearsBot-style JS sim, MuJoCo, or Webots.
+  Proposed in [designer.md](designer.md#modules-extended): named sockets that
+  carry grid poses.
+- Simulator: GearsBot-style JS sim, MuJoCo, or Webots. Proposed in
+  [simulator.md](simulator.md): MuJoCo, with module-level mechanism models.
 - Instruction generation: LPub3D CLI vs. our own step ordering.

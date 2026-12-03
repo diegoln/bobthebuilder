@@ -24,8 +24,18 @@ well-defined pieces under constraints. So bobthebuilder works like a compiler:
 6. **Outputs** — LDraw `.mpd`, step-by-step instructions (LPub3D/Studio), BOM,
    and a Pybricks program with ports and geometry already wired in.
 
-See [docs/architecture.md](docs/architecture.md), and [docs/description-stage.md](docs/description-stage.md)
-for the planned stage that describes a robot from photos and video before design.
+See [docs/architecture.md](docs/architecture.md) for the design loop as it is
+today. The planned pipeline for robots that imitate something you have seen
+has three stages, each with its own spec:
+
+1. [Description](docs/description-stage.md): photos, video and notes of a
+   reference machine become a LEGO-free description of its form, motions,
+   sounds, behaviours and priorities.
+2. [Designer](docs/designer.md): the description becomes an EV3 design (modules,
+   3D model, bill of materials, program), balancing function and looks.
+3. [Simulator](docs/simulator.md): the design is checked in kinematic and
+   physics simulation, with the program in the loop, before anyone builds it;
+   its findings go back to the designer.
 
 ## MVP scope
 
