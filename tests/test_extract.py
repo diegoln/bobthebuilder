@@ -91,3 +91,17 @@ def test_extract_needs_collected_files(tmp_path):
 @pytest.mark.ldraw_library
 def test_committed_library_matches_manifest():
     assert xg.check_manifest(xg.OUT) == []
+
+
+def test_pyldraw3_reads_a_partial_shadow_tree(tmp_path):
+    """Risk check from the design: pyldraw3 reads shadow files laid out as
+    collect copies them (shadow/parts, shadow/p), with SNAP_INCL and grids."""
+    ldraw = pytest.importorskip("ldraw.connection_metadata", reason="pyldraw3 is not installed")
+    _write(tmp_path, "parts/32524.dat",
+           "0 !LDCAD SNAP_INCL [ref=connhole.dat] [pos=0 0 0] [ori=1 0 0 0 0 -1 0 1 0] [grid=C 7 1 20 20]\n")
+    _write(tmp_path, "p/connhole.dat",
+           "0 !LDCAD SNAP_CYL [id=connhole] [gender=F] [caps=none] [secs=R 8 2 R 6 16 R 8 2] [center=true]\n")
+    result = ldraw.LDCadShadowLibrary(tmp_path).connections_for("32524")
+    assert not result.diagnostics
+    assert [f.kind for f in result.features] == ["pin_hole"] * 7
+    assert sorted(f.position.x for f in result.features) == [-60, -40, -20, 0, 20, 40, 60]

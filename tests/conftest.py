@@ -25,7 +25,7 @@ def test_table():
 def _ldraw_library_skip_reason() -> str | None:
     import importlib.util
 
-    if importlib.util.find_spec("pyldraw3") is None:
+    if importlib.util.find_spec("ldraw") is None:  # pyldraw3's package
         return "pyldraw3 is not installed (uv sync --extra geometry)"
     if not (Path(__file__).resolve().parents[1] / "data" / "ldraw" / "MANIFEST.json").exists():
         return "data/ldraw has not been collected yet (scripts/extract_geometry.py collect)"

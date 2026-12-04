@@ -255,7 +255,7 @@ def extract(out: Path = OUT) -> int:
             print(f"  {p}", file=sys.stderr)
         return 1
     try:
-        import pyldraw3  # noqa: F401  (the geometry extra)
+        import ldraw  # noqa: F401  (pyldraw3, the geometry extra)
     except ImportError:
         print("extract needs pyldraw3: run `uv sync --extra geometry` first.", file=sys.stderr)
         return 2
