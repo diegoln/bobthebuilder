@@ -20,12 +20,16 @@ from bobthebuilder.core.findings import (  # re-exported: imports keep working
     ValidationError,
 )
 from bobthebuilder.geometry.units import gear_center_distance_studs
-from bobthebuilder.inventory.catalog import Catalog, load_catalog, load_inventory
-from bobthebuilder.inventory.parts import Inventory, PartKind
-from bobthebuilder.modules.base import DeviceKind, ModuleParamError, ResolvedModule
+from bobthebuilder.inventory.catalog import load_catalog, load_inventory
+from bobthebuilder.inventory.parts import Inventory
+from bobthebuilder.modules.base import (
+    DeviceKind,
+    ModuleParamError,
+    ModulePlaceError,
+    ResolvedModule,
+)
 from bobthebuilder.modules.library import LIBRARY, MOTOR_SPECS
-from bobthebuilder.spec import ModuleInstance, Port, RobotSpec
-
+from bobthebuilder.spec import Port, RobotSpec
 
 __all__ = [
     "CheckRun",
@@ -91,6 +95,18 @@ def resolve_spec(spec: RobotSpec) -> ResolvedSpec:
             continue
         try:
             resolved[inst.id] = mod.resolve_with_defaults(dict(inst.params))
+        except ModulePlaceError as e:
+            resolved[inst.id] = e.resolved
+            errors.append(
+                ValidationError(
+                    code="DESIGN_CHECK_FAILED",
+                    message=str(e),
+                    module=inst.id,
+                    hint=f"Module bug in {inst.module}: fix place().",
+                    route="module_author",
+                    location=Location(instances=[inst.id]),
+                )
+            )
         except ModuleParamError as e:
             errors.append(
                 ValidationError(
@@ -297,7 +313,7 @@ def _is_buildable_distance(d: float) -> bool:
     tol = 0.03
     if abs(d * 2 - round(d * 2)) < tol:
         return True
-    for a2 in range(0, 13):  # half-studs
+    for a2 in range(13):  # half-studs
         for b2 in range(1, 13):
             if abs(math.hypot(a2 / 2, b2 / 2) - d) < tol:
                 return True
@@ -440,6 +456,18 @@ DEFAULT_VALIDATORS: list[Validator] = [
     check_torque,
     check_task_coverage,
 ]
+
+
+def _check_geometry(rs: ResolvedSpec) -> list[ValidationError]:
+    from bobthebuilder.validators.geometry import (
+        check_geometry,  # geometry imports this module
+    )
+
+    return check_geometry(rs)
+
+
+_check_geometry.__name__ = "check_geometry"
+DEFAULT_VALIDATORS.append(_check_geometry)  # last: it skips when the spec does not attach
 
 
 def _check_name(v: Validator) -> str:

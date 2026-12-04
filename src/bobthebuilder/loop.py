@@ -30,7 +30,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, Field, ValidationError as PydanticError
+from pydantic import BaseModel, Field
+from pydantic import ValidationError as PydanticError
 
 from bobthebuilder.modules.library import describe_library
 from bobthebuilder.spec import RobotSpec
@@ -38,7 +39,6 @@ from bobthebuilder.validators.base import (
     CheckRun,
     ResolvedSpec,
     ValidationError,
-    hard_errors,
     validate,
 )
 

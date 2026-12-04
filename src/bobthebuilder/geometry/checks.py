@@ -1,0 +1,339 @@
+"""Checks over a placed Assembly (docs/design/01-geometry.md, "Checks").
+
+One public function, check_assembly(assembly, table). Every finding carries a
+`location`; hints are fixed templates built only from the module type and
+socket name, so Lessons can count repeats.
+"""
+
+from __future__ import annotations
+
+import math
+from itertools import combinations
+
+from bobthebuilder.core.findings import HoleRef, Location, ValidationError
+from bobthebuilder.geometry.pose import Pose
+from bobthebuilder.geometry.table import GeometryTable
+from bobthebuilder.geometry.types import (
+    JOINT_FITS,
+    MALE_KINDS,
+    Assembly,
+    Box,
+    Connector,
+    Joint,
+    PlacedPart,
+)
+from bobthebuilder.geometry.units import (
+    COLLISION_TOLERANCE_LDU,
+    GEAR_MESH_TOLERANCE_LDU,
+    HALF_LDU_PER_LDU,
+    POSE_TOLERANCE_LDU,
+    gear_center_distance_ldu,
+)
+
+_POSE_TOL = POSE_TOLERANCE_LDU * HALF_LDU_PER_LDU  # in half-LDU
+_COLLISION_TOL = COLLISION_TOLERANCE_LDU * HALF_LDU_PER_LDU
+_GEAR_TOL = GEAR_MESH_TOLERANCE_LDU * HALF_LDU_PER_LDU
+
+
+def _ldu(v: tuple) -> tuple[float, float, float]:
+    return tuple(float(c) / HALF_LDU_PER_LDU for c in v)  # type: ignore[return-value]
+
+
+def _sub(a: tuple, b: tuple) -> tuple:
+    return tuple(x - y for x, y in zip(a, b))
+
+
+def _dot(a: tuple, b: tuple) -> float:
+    return sum(x * y for x, y in zip(a, b))
+
+
+def _parallel(a: tuple, b: tuple) -> bool:
+    return abs(_dot(a, b)) == 1  # unit axis-aligned vectors
+
+
+class _Ctx:
+    def __init__(self, assembly: Assembly, table: GeometryTable):
+        self.assembly = assembly
+        self.table = table
+        self.parts: dict[str, PlacedPart] = {p.id: p for p in assembly.parts}
+
+    def instance(self, part_id: str) -> str:
+        return self.assembly.instance_of(part_id)
+
+    def module_type(self, instance: str) -> str:
+        inst = self.assembly.instances.get(instance)
+        return inst.module_type if inst else instance
+
+    def module_author_hint(self, instance: str) -> str:
+        return f"Module bug in {self.module_type(instance)}: fix place()."
+
+    def has_data(self, part_id: str) -> bool:
+        p = self.parts.get(part_id)
+        return p is not None and p.ldraw_id in self.table
+
+    def connector(self, part_id: str, number: int) -> tuple[Connector, Pose]:
+        """The connector and its world frame; IndexError if there is none."""
+        p = self.parts[part_id]
+        c = self.table.parts[p.ldraw_id].connector(number)
+        return c, p.pose @ c.frame
+
+
+# --------------------------------------------------------------------------
+# GEOM_NO_GEOMETRY_DATA
+# --------------------------------------------------------------------------
+def _check_data(ctx: _Ctx) -> list[ValidationError]:
+    out = []
+    for p in ctx.assembly.parts:
+        if p.ldraw_id not in ctx.table:
+            inst = ctx.instance(p.id)
+            out.append(
+                ValidationError(
+                    code="GEOM_NO_GEOMETRY_DATA",
+                    message=f"{p.id} ({p.ldraw_id}) has no entry in the geometry table",
+                    module=inst,
+                    hint=ctx.module_author_hint(inst),
+                    route="module_author",
+                    location=Location(instances=[inst], parts=[p.id]),
+                )
+            )
+    return out
+
+
+# --------------------------------------------------------------------------
+# GEOM_CONNECTION_MISSING
+# --------------------------------------------------------------------------
+def _on_segment(male: Connector, frame: Pose, point: tuple) -> bool:
+    """Is `point` on the male connector's axis segment, within tolerance?"""
+    d = _sub(point, frame.pos)
+    z = frame.rotate((0, 0, 1))
+    t = _dot(d, z)
+    perp2 = _dot(d, d) - t * t
+    return -_POSE_TOL <= t <= male.length + _POSE_TOL and perp2 <= _POSE_TOL**2
+
+
+def _why_not_held(ctx: _Ctx, j: Joint) -> str | None:
+    for pid in (j.a, j.b):
+        if pid not in ctx.parts:
+            return f"{pid} is missing"
+    if j.via is not None and j.via not in ctx.parts:
+        return f"{j.via} is missing"
+    holes = []
+    for pid, n in ((j.a, j.a_hole), (j.b, j.b_hole)):
+        try:
+            holes.append((pid, n, *ctx.connector(pid, n)))
+        except IndexError:
+            return f"{pid} has no connector {n}"
+    fits = JOINT_FITS[j.kind]
+
+    if j.via is not None:
+        via = ctx.parts[j.via]
+        via_geo = ctx.table.parts[via.ldraw_id]
+        males = [
+            (c, via.pose @ c.frame) for c in via_geo.connectors if c.kind in MALE_KINDS
+        ]
+        for pid, n, hole, hframe in holes:
+            ok = False
+            for male, mframe in males:
+                if (male.kind, hole.kind) not in fits:
+                    continue
+                if _parallel(mframe.rotate((0, 0, 1)), hframe.rotate((0, 0, 1))) and _on_segment(
+                    male, mframe, hframe.pos
+                ):
+                    ok = True
+                    break
+            if not ok:
+                return f"hole {n} of {pid} is not on the axis of {j.via}"
+        return None
+
+    # No via: one side is the male connector (an axle in a hub, a ball in its
+    # socket, a mount pin in a socket hole).
+    (_, _, ca, fa), (_, _, cb, fb) = holes
+    if ca.kind in MALE_KINDS and cb.kind not in MALE_KINDS:
+        male, mframe, female, fframe = ca, fa, cb, fb
+    elif cb.kind in MALE_KINDS and ca.kind not in MALE_KINDS:
+        male, mframe, female, fframe = cb, fb, ca, fa
+    else:
+        return f"kinds {ca.kind} and {cb.kind} cannot join without a part between them"
+    if (male.kind, female.kind) not in fits:
+        return f"kinds {male.kind} and {female.kind} do not fit a {j.kind} joint"
+    if not _parallel(mframe.rotate((0, 0, 1)), fframe.rotate((0, 0, 1))):
+        return "their axes are not parallel"
+    if not _on_segment(male, mframe, fframe.pos):
+        return "the two connectors do not meet"
+    return None
+
+
+def _check_joints(ctx: _Ctx) -> list[ValidationError]:
+    out = []
+    for j in ctx.assembly.joints:
+        # Joints on parts without data were already reported.
+        if any(pid in ctx.parts and not ctx.has_data(pid) for pid in (j.a, j.b, j.via) if pid):
+            continue
+        why = _why_not_held(ctx, j)
+        if why is None:
+            continue
+        insts = sorted({ctx.instance(j.a), ctx.instance(j.b)})
+        at = None
+        for pid, n in ((j.a, j.a_hole), (j.b, j.b_hole)):
+            try:
+                at = _ldu(ctx.connector(pid, n)[1].pos)
+                break
+            except (KeyError, IndexError):
+                continue
+        inst = ctx.instance(j.a)
+        out.append(
+            ValidationError(
+                code="GEOM_CONNECTION_MISSING",
+                message=f"joint {j.a} hole {j.a_hole} to {j.b} hole {j.b_hole} is not held: {why}",
+                module=inst,
+                hint=ctx.module_author_hint(inst),
+                route="module_author",
+                location=Location(
+                    instances=insts,
+                    parts=[j.a, j.b],
+                    holes=[HoleRef(part=j.a, number=j.a_hole), HoleRef(part=j.b, number=j.b_hole)],
+                    at_ldu=at,
+                ),
+            )
+        )
+    return out
+
+
+# --------------------------------------------------------------------------
+# GEOM_COLLISION
+# --------------------------------------------------------------------------
+def _world_box(b: Box, pose: Pose) -> tuple[tuple, tuple]:
+    p1, p2 = pose.apply(b.min), pose.apply(b.max)
+    return tuple(map(min, p1, p2)), tuple(map(max, p1, p2))
+
+
+def _exempt_pairs(ctx: _Ctx) -> set[frozenset[str]]:
+    pairs: set[frozenset[str]] = set()
+    for j in ctx.assembly.joints:
+        if j.via is None:
+            pairs.add(frozenset((j.a, j.b)))
+        else:
+            pairs.add(frozenset((j.via, j.a)))
+            pairs.add(frozenset((j.via, j.b)))
+    for g in ctx.assembly.gear_meshes:
+        pairs.add(frozenset((g.a, g.b)))
+    for c in ctx.assembly.contacts:
+        pairs.add(frozenset((c.a, c.b)))
+    return pairs
+
+
+def _blame(ctx: _Ctx, i1: str, i2: str) -> str:
+    """Of two instances, the one the designer should move: not the root, and
+    otherwise the one placed later in the spec."""
+    a, b = ctx.assembly.instances.get(i1), ctx.assembly.instances.get(i2)
+    if a is None or b is None:
+        return i2
+    if a.parent is None:
+        return i2
+    if b.parent is None:
+        return i1
+    return i1 if a.order > b.order else i2
+
+
+def _check_collisions(ctx: _Ctx) -> list[ValidationError]:
+    exempt = _exempt_pairs(ctx)
+    boxes = {
+        p.id: [_world_box(b, p.pose) for b in ctx.table.parts[p.ldraw_id].boxes]
+        for p in ctx.assembly.parts
+        if p.ldraw_id in ctx.table
+    }
+    out = []
+    for a, b in combinations([p.id for p in ctx.assembly.parts if p.id in boxes], 2):
+        if frozenset((a, b)) in exempt:
+            continue
+        hit = None
+        for amin, amax in boxes[a]:
+            for bmin, bmax in boxes[b]:
+                lo = tuple(map(max, amin, bmin))
+                hi = tuple(map(min, amax, bmax))
+                if all(h - l > _COLLISION_TOL for l, h in zip(lo, hi)):
+                    hit = tuple((l + h) / 2 for l, h in zip(lo, hi))
+                    break
+            if hit:
+                break
+        if hit is None:
+            continue
+        ia, ib = ctx.instance(a), ctx.instance(b)
+        if ia == ib:
+            inst, route = ia, "module_author"
+            hint = ctx.module_author_hint(ia)
+        else:
+            inst, route = _blame(ctx, ia, ib), "designer"
+            placement = ctx.assembly.instances.get(inst)
+            socket = placement.socket if placement and placement.socket else "?"
+            hint = f"Attach {ctx.module_type(inst)} to another socket than {socket}."
+        out.append(
+            ValidationError(
+                code="GEOM_COLLISION",
+                message=f"{a} and {b} take up the same space",
+                module=inst,
+                hint=hint,
+                route=route,
+                location=Location(
+                    instances=sorted({ia, ib}), parts=[a, b], at_ldu=_ldu(hit)
+                ),
+            )
+        )
+    return out
+
+
+# --------------------------------------------------------------------------
+# GEOM_GEAR_MESH
+# --------------------------------------------------------------------------
+def _check_gears(ctx: _Ctx) -> list[ValidationError]:
+    out = []
+    for g in ctx.assembly.gear_meshes:
+        inst = ctx.instance(g.a)
+        loc = Location(instances=sorted({inst, ctx.instance(g.b)}), parts=[g.a, g.b])
+        why = None
+        if g.a not in ctx.parts or g.b not in ctx.parts:
+            why = f"{g.a if g.a not in ctx.parts else g.b} is missing"
+        elif not (ctx.has_data(g.a) and ctx.has_data(g.b)):
+            continue  # reported as GEOM_NO_GEOMETRY_DATA
+        else:
+            pa, pb = ctx.parts[g.a], ctx.parts[g.b]
+            ga, gb = ctx.table.parts[pa.ldraw_id].gear, ctx.table.parts[pb.ldraw_id].gear
+            if ga is None or gb is None:
+                why = f"{g.a if ga is None else g.b} is not a gear"
+            else:
+                ca, cb = pa.pose.apply(ga.centre), pb.pose.apply(gb.centre)
+                axa, axb = pa.pose.rotate(ga.axis), pb.pose.rotate(gb.axis)
+                loc.at_ldu = _ldu(tuple((x + y) / 2 for x, y in zip(ca, cb)))
+                if not _parallel(axa, axb):
+                    why = "their axes are not parallel (only parallel gears mesh in step 1)"
+                else:
+                    d = _sub(cb, ca)
+                    axial = _dot(d, axa)
+                    radial = math.sqrt(max(_dot(d, d) - axial * axial, 0))
+                    need = gear_center_distance_ldu(ga.teeth, gb.teeth)
+                    got = radial / HALF_LDU_PER_LDU
+                    if abs(radial - need * HALF_LDU_PER_LDU) > _GEAR_TOL:
+                        why = (
+                            f"{ga.teeth}t and {gb.teeth}t gears need {need:g} LDU between axles, "
+                            f"got {got:g}"
+                        )
+                    elif abs(axial) > _GEAR_TOL:
+                        why = f"their centre planes are {abs(axial) / HALF_LDU_PER_LDU:g} LDU apart"
+        if why:
+            out.append(
+                ValidationError(
+                    code="GEOM_GEAR_MESH",
+                    message=f"gears {g.a} and {g.b} do not mesh: {why}",
+                    module=inst,
+                    hint=ctx.module_author_hint(inst),
+                    route="module_author",
+                    location=loc,
+                )
+            )
+    return out
+
+
+def check_assembly(assembly: Assembly, table: GeometryTable) -> list[ValidationError]:
+    """Run the geometry checks in order: data, joints, collisions, gear meshes."""
+    ctx = _Ctx(assembly, table)
+    return _check_data(ctx) + _check_joints(ctx) + _check_collisions(ctx) + _check_gears(ctx)

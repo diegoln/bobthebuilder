@@ -1,0 +1,471 @@
+{
+ "schema_version": 1,
+ "inputs": {
+  "note": "synthetic test table, hand-computed (tests/fixtures/README.md); values in half-LDU"
+ },
+ "example": null,
+ "parts": {
+  "32316": {
+   "ldraw_id": "32316",
+   "connectors": [
+    {
+     "kind": "pin_hole",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      40,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      80,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      120,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      160,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    }
+   ],
+   "boxes": [
+    {
+     "min": [
+      -20,
+      -20,
+      -20
+     ],
+     "max": [
+      180,
+      20,
+      20
+     ]
+    }
+   ]
+  },
+  "32524": {
+   "ldraw_id": "32524",
+   "connectors": [
+    {
+     "kind": "pin_hole",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      40,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      80,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      120,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      160,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      200,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    },
+    {
+     "kind": "pin_hole",
+     "pos": [
+      240,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 40,
+     "source": "test"
+    }
+   ],
+   "boxes": [
+    {
+     "min": [
+      -20,
+      -20,
+      -20
+     ],
+     "max": [
+      260,
+      20,
+      20
+     ]
+    }
+   ]
+  },
+  "2780": {
+   "ldraw_id": "2780",
+   "connectors": [
+    {
+     "kind": "pin",
+     "pos": [
+      0,
+      0,
+      -40
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 80,
+     "source": "test"
+    }
+   ],
+   "boxes": [
+    {
+     "min": [
+      -12,
+      -12,
+      -40
+     ],
+     "max": [
+      12,
+      12,
+      40
+     ]
+    }
+   ]
+  },
+  "32073": {
+   "ldraw_id": "32073",
+   "connectors": [
+    {
+     "kind": "axle",
+     "pos": [
+      0,
+      0,
+      -100
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 200,
+     "source": "test"
+    }
+   ],
+   "boxes": [
+    {
+     "min": [
+      -8,
+      -8,
+      -100
+     ],
+     "max": [
+      8,
+      8,
+      100
+     ]
+    }
+   ]
+  },
+  "32270": {
+   "ldraw_id": "32270",
+   "connectors": [
+    {
+     "kind": "axle_hole",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 16,
+     "source": "test"
+    }
+   ],
+   "boxes": [
+    {
+     "min": [
+      -36,
+      -36,
+      -8
+     ],
+     "max": [
+      36,
+      36,
+      8
+     ]
+    }
+   ],
+   "gear": {
+    "teeth": 12,
+    "kind": "double_bevel",
+    "centre": [
+     0,
+     0,
+     0
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  "32498": {
+   "ldraw_id": "32498",
+   "connectors": [
+    {
+     "kind": "axle_hole",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "length": 16,
+     "source": "test"
+    }
+   ],
+   "boxes": [
+    {
+     "min": [
+      -96,
+      -96,
+      -8
+     ],
+     "max": [
+      96,
+      96,
+      8
+     ]
+    }
+   ],
+   "gear": {
+    "teeth": 36,
+    "kind": "double_bevel",
+    "centre": [
+     0,
+     0,
+     0
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  }
+ }
+}

@@ -10,11 +10,14 @@ The LLM only ever picks modules and parameters. It never places parts.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable
+from typing import Any
 
 from pydantic import BaseModel, Field
+
+from bobthebuilder.geometry.types import SubModel
 
 
 class DeviceKind(str, Enum):
@@ -91,6 +94,9 @@ class ResolvedModule(BaseModel):
         "drive_gear_ratio, lift_gear_ratio, mass_g, ...",
     )
     load: str = Field(default="light", description="How heavy this module is on its socket")
+    placed: SubModel | None = Field(
+        default=None, description="Where the parts sit, from Module.place; None if the module has no place()"
+    )
 
 
 class ModuleParamError(ValueError):
@@ -105,12 +111,25 @@ class ModuleParamError(ValueError):
         self.hint = hint
 
 
+class ModulePlaceError(Exception):
+    """`place()` raised, or its SubModel does not match the module's names.
+
+    Carries the module as resolved without placement, so the other checks
+    still see it.
+    """
+
+    def __init__(self, message: str, resolved: ResolvedModule):
+        super().__init__(message)
+        self.resolved = resolved
+
+
 @dataclass
 class Module:
     info: ModuleInfo
     resolve: Callable[[dict[str, Any]], ResolvedModule]
     tags: list[str] = field(default_factory=list)
     renamed_params: dict[str, str] = field(default_factory=dict)  # old name -> new name
+    place: Callable[[dict[str, Any]], SubModel] | None = None  # where the parts sit
 
     def resolve_with_defaults(self, params: dict[str, Any]) -> ResolvedModule:
         merged = {p.name: p.default for p in self.info.params if p.default is not None}
@@ -135,4 +154,41 @@ class Module:
             else:
                 hint = f"Remove {first}; this module no longer takes it."
             raise ModuleParamError(f"{self.info.id}: unknown params {unknown}", hint=hint)
-        return self.resolve(merged)
+        resolved = self.resolve(merged)
+        if self.place is None:
+            return resolved
+        try:
+            sub = self.place(merged)
+        except Exception as e:
+            raise ModulePlaceError(
+                f"{self.info.id}: place() raised {type(e).__name__}: {e}", resolved
+            ) from e
+        problems = _name_mismatches(resolved, sub)
+        if problems:
+            raise ModulePlaceError(f"{self.info.id}: place() does not match the module: {'; '.join(problems)}", resolved)
+        counts: dict[str, int] = {}
+        for p in sub.parts:
+            counts[p.ldraw_id] = counts.get(p.ldraw_id, 0) + 1
+        return resolved.model_copy(
+            update={
+                "parts": counts,
+                "geometry": {**resolved.geometry, **sub.measured},
+                "placed": sub,
+            }
+        )
+
+
+def _name_mismatches(resolved: ResolvedModule, sub: SubModel) -> list[str]:
+    """The SubModel adds positions only; names and kinds come from the module."""
+    problems = []
+    want = sorted(s.name for s in resolved.sockets)
+    got = sorted(s.name for s in sub.sockets)
+    if want != got:
+        problems.append(f"socket frames {got} but sockets {want}")
+    if (resolved.mounts_on is None) != (sub.mount is None):
+        problems.append("a mount frame is needed exactly when the module mounts on a socket")
+    roles = {d.role for d in resolved.devices}
+    extra = sorted(set(sub.devices) - roles)
+    if extra:
+        problems.append(f"device placements {extra} are not devices of the module")
+    return problems

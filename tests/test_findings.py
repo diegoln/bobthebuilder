@@ -3,7 +3,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError as PydanticError
 
-from bobthebuilder.core.findings import HoleRef, Location, ValidationError, default_route
+from bobthebuilder.core.findings import (
+    HoleRef,
+    Location,
+    ValidationError,
+    default_route,
+)
 from bobthebuilder.loop import Lessons, Trace
 
 FIXTURES = Path(__file__).parent / "fixtures"
