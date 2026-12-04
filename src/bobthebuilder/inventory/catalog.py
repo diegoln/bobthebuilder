@@ -39,9 +39,6 @@ def load_inventory(kit_id: str) -> Inventory:
     path = DATA_DIR / "inventories" / f"{kit_id}.json"
     if not path.exists():
         raise FileNotFoundError(f"No inventory for kit {kit_id!r} at {path}")
-    inv = Inventory(**json.loads(path.read_text()))
-    catalog = load_catalog()
-    unknown = [l.ldraw_id for l in inv.lines if l.ldraw_id not in catalog]
-    if unknown:
-        raise ValueError(f"Inventory {kit_id} references parts missing from catalog: {unknown}")
-    return inv
+    # The catalog only has to cover parts that modules use; a kit lists many
+    # more (tests/test_inventory.py checks the parts modules use).
+    return Inventory(**json.loads(path.read_text()))

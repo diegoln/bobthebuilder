@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "_comment": "Rebrickable part ids -> LDraw ids where they differ, and the cables (inventory lines with no LDraw file, never placed). Filled from the mapping report of scripts/import_31313.py when the real inventory is imported (docs/design/01-geometry.md, stage 2).",
+  "rebrickable_to_ldraw": {},
+  "cables": {}
+}
