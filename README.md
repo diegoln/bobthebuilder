@@ -114,6 +114,27 @@ uv run bob lessons                       # what the trace has taught so far
 `bob design` writes `spec.json`, `main.py` (Pybricks, ports and geometry
 wired from the design) and `bom.json`.
 
+## Geometry (step 1, in progress)
+
+Modules with a `place()` function put real LDraw parts at exact positions;
+`check_geometry` then checks joints, collisions and gear meshes against a
+per-part geometry table (`data/geometry/table.json`). See
+[docs/design/01-geometry.md](docs/design/01-geometry.md).
+
+```bash
+uv run bob validate examples/reference.json --out out/reference
+# writes model.mpd (open it in Studio or LDCad), bom.json and findings.json
+```
+
+The table is derived from LDraw files committed in `data/ldraw/`:
+
+- `python scripts/extract_geometry.py collect --library DIR --shadow DIR`
+  (owner, with a full LDraw library and a clone of the LDCad shadow library)
+  copies the files the parts in `data/geometry/lock.json` need.
+- `uv sync --extra geometry` installs pyldraw3 (Python 3.12+);
+  `python scripts/extract_geometry.py extract` then writes the table.
+  Tests marked `ldraw_library` run only with both in place.
+
 ## License
 
 bobthebuilder is free software, licensed under the GNU General Public License,

@@ -1,0 +1,19 @@
+{
+  "name": "reference",
+  "task": "Drive forward and stop before hitting a wall.",
+  "kit": "31313",
+  "modules": [
+    {
+      "id": "drive",
+      "module": "drivebase.2wd",
+      "params": {},
+      "ports": {"left_motor": "B", "right_motor": "C"}
+    },
+    {
+      "id": "eye",
+      "module": "sensor.ir_front",
+      "attach_to": "drive.top",
+      "ports": {"distance": "S4"}
+    }
+  ]
+}

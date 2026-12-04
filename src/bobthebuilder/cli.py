@@ -1,7 +1,7 @@
 """bob — command line entry point.
 
     bob design "follow a black line and stop at a red marker" --out out/
-    bob validate spec.json
+    bob validate spec.json [--out DIR]
     bob library
     bob lessons
 """
@@ -32,11 +32,53 @@ def cmd_library(_: argparse.Namespace) -> int:
     return 0
 
 
+def _geometry_header(spec_name: str) -> dict[str, str]:
+    from bobthebuilder.geometry.table import DEFAULT_TABLE, geometry_fingerprint
+
+    lock_path = DEFAULT_TABLE.parent / "lock.json"
+    lock = json.loads(lock_path.read_text()) if lock_path.exists() else {}
+    try:
+        fingerprint = geometry_fingerprint()
+    except FileNotFoundError:
+        fingerprint = "none"
+    return {
+        "spec": spec_name,
+        "geometry": fingerprint,
+        "ldraw": (lock.get("ldraw") or {}).get("release") or "unpinned",
+        "shadow": (lock.get("shadow") or {}).get("commit") or "unpinned",
+        "pyldraw3": lock.get("pyldraw3") or "unpinned",
+    }
+
+
+def write_outputs(rs, out: Path) -> list[str]:
+    """model.mpd, bom.json and findings.json for a validated spec."""
+    from bobthebuilder.geometry.mpd import write_mpd
+    from bobthebuilder.geometry.types import Assembly
+
+    out.mkdir(parents=True, exist_ok=True)
+    asm = rs.assembly if rs.assembly is not None else Assembly()
+    (out / "model.mpd").write_text(write_mpd(asm, _geometry_header(rs.spec.name)))
+    (out / "bom.json").write_text(
+        json.dumps({"schema_version": 1, "parts": rs.total_parts()}, indent=2, sort_keys=True) + "\n"
+    )
+    findings = {
+        "schema_version": 1,
+        "findings": [e.model_dump(mode="json") for e in rs.errors],
+        "checks_run": [c.model_dump(mode="json") for c in rs.checks_run],
+    }
+    (out / "findings.json").write_text(json.dumps(findings, indent=2) + "\n")
+    return ["model.mpd", "bom.json", "findings.json"]
+
+
 def cmd_validate(a: argparse.Namespace) -> int:
     spec = RobotSpec.model_validate_json(Path(a.spec).read_text())
     rs = validate(spec)
     _print_errors(rs.errors)
+    print("checks: " + ", ".join(f"{c.name} {c.status}" for c in rs.checks_run))
     hard = [e for e in rs.errors if e.severity == "error"]
+    if a.out:
+        files = write_outputs(rs, Path(a.out))
+        print(f"wrote {', '.join(files)} to {a.out}")
     print("OK" if not hard else f"{len(hard)} error(s)")
     return 0 if not hard else 1
 
@@ -82,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("validate", help="validate a spec.json")
     s.add_argument("spec")
+    s.add_argument("--out", default=None, help="write model.mpd, bom.json and findings.json here")
     s.set_defaults(fn=cmd_validate)
 
     s = sub.add_parser("lessons", help="show lessons distilled from the trace")

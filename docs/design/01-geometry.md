@@ -3,7 +3,12 @@
 *   **Author:** Elephant (Claude), for Diego
 *   **Status:** Approved by Diego on 2026-12-03, after the Goldfish review
     (EGM stages 5 to 9, consolidated flow) and the fixes he approved.
-    Implementation not started.
+    Implementation (2026-12-04): stages 1 and 3 done; stage 2's importer is
+    written and waits on the Rebrickable downloads (Q1); stage 4's `collect`,
+    `lock.json`, override schemas and manifest checks are done, and the table
+    writer waits on the owner's `collect` run; stage 5's `.mpd` writer,
+    `bob validate --out`, `Module.place` and `examples/reference.json` are
+    done, and the two modules' `place()` waits on the real table.
 *   **Date:** 2026-12-03
 *   **Inputs:** [brainstorm_intake.md](01-geometry/brainstorm_intake.md) (context, spike,
     the owner's four brainstorm answers),
