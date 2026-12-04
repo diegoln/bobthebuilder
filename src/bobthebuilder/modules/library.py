@@ -1,7 +1,8 @@
 """The built-in module library.
 
 Part lists here are deliberately simple and conservative: enough to make the
-inventory validator meaningful, not a faithful LDraw assembly yet. Each
+inventory validator meaningful. Modules with a place() function (step 1:
+drivebase.2wd and sensor.ir_front) derive their part lists from placed parts. Each
 module's docstring is the LLM-facing explanation.
 """
 
@@ -9,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from bobthebuilder.geometry.units import MM_PER_STUD, gear_center_distance_studs
 from bobthebuilder.modules.base import (
     Device,
     DeviceKind,
@@ -52,9 +54,8 @@ MOTOR_SPECS = {
 # drivebase.2wd — two large motors driving two wheels, caster at the rear.
 # --------------------------------------------------------------------------
 def _drivebase_2wd(p: dict[str, Any]) -> ResolvedModule:
-    """Classic differential drive. Direct drive (ratio 1) or a reduction
-    through a gear pair between motor and wheel axle."""
-    ratio_choice = p["gear_ratio"]
+    """Classic differential drive, direct drive: each large motor turns its
+    wheel through one axle. Geared drive bases are not offered (step 1)."""
     parts = {
         BRICK: 1,
         MOTOR_L: 2,
@@ -69,22 +70,7 @@ def _drivebase_2wd(p: dict[str, Any]) -> ResolvedModule:
         AXLE5: 2,
         BUSH: 2,
     }
-    gear_pairs: list[GearPair] = []
-    ratio = 1.0
-    if ratio_choice != "1:1":
-        driver_t, driven_t = (int(x) for x in ratio_choice.split(":"))
-        parts[GEAR_BY_TEETH[driver_t]] = parts.get(GEAR_BY_TEETH[driver_t], 0) + 2
-        parts[GEAR_BY_TEETH[driven_t]] = parts.get(GEAR_BY_TEETH[driven_t], 0) + 2
-        parts[AXLE3] = 2
-        gear_pairs.append(
-            GearPair(
-                driver_ldraw=GEAR_BY_TEETH[driver_t],
-                driven_ldraw=GEAR_BY_TEETH[driven_t],
-                center_distance_studs=p["gear_center_distance_studs"],
-            )
-        )
-        ratio = driven_t / driver_t  # >1 means slower & more torque at wheel
-    track = float(p["axle_track_mm"])
+    track_mm = int(p["axle_track_studs"]) * MM_PER_STUD
     return ResolvedModule(
         module_id="drivebase.2wd",
         parts=parts,
@@ -98,45 +84,33 @@ def _drivebase_2wd(p: dict[str, Any]) -> ResolvedModule:
             Device(role="left_motor", kind=DeviceKind.MOTOR_LARGE),
             Device(role="right_motor", kind=DeviceKind.MOTOR_LARGE),
         ],
-        gear_pairs=gear_pairs,
         geometry={
             "wheel_diameter_mm": 43.2,
-            "axle_track_mm": track,
-            "drive_gear_ratio": ratio,
+            "axle_track_mm": float(track_mm),
+            "drive_gear_ratio": 1.0,
             "mass_g": 620.0,
         },
         load="heavy",
     )
 
 
+# Choices place() can build from the kit's beams; confirmed against the placed
+# model in implementation stage 5 (docs/design/01-geometry.md).
+AXLE_TRACK_STUDS_CHOICES = [13, 15, 17]
+
 DRIVEBASE_2WD = Module(
     info=ModuleInfo(
         id="drivebase.2wd",
-        summary="Differential drive: 2 large motors, 2 x 43.2mm wheels, rear ball caster. "
-        "Root module; carries the EV3 brick. Optional gear reduction.",
+        summary="Differential drive: 2 large motors driving 2 x 43.2mm wheels directly, "
+        "rear ball caster. Root module; carries the EV3 brick.",
         params=[
             ParamSpec(
-                name="axle_track_mm",
-                type="float",
-                description="Distance between wheel centers. Wider = more stable turns.",
-                default=120.0,
-                min=80.0,
-                max=200.0,
-            ),
-            ParamSpec(
-                name="gear_ratio",
+                name="axle_track_studs",
                 type="enum",
-                description="motor_teeth:wheel_teeth. '1:1' is direct drive.",
-                default="1:1",
-                choices=["1:1", "12:20", "12:36", "20:12", "20:36", "36:12"],
-            ),
-            ParamSpec(
-                name="gear_center_distance_studs",
-                type="float",
-                description="Center distance of the gear pair in studs; must equal (t1+t2)/32. Ignored for 1:1.",
-                default=1.0,
-                min=0.5,
-                max=3.0,
+                description="Distance between wheel centres in studs (1 stud = 8 mm). "
+                "Wider = more stable turns.",
+                default=15,
+                choices=AXLE_TRACK_STUDS_CHOICES,
             ),
         ],
         mounts_on=None,
@@ -144,6 +118,7 @@ DRIVEBASE_2WD = Module(
     ),
     resolve=_drivebase_2wd,
     tags=["drive", "root"],
+    renamed_params={"axle_track_mm": "axle_track_studs"},
 )
 
 
@@ -278,7 +253,7 @@ def _gripper(p: dict[str, Any]) -> ResolvedModule:
             GearPair(
                 driver_ldraw=GEAR_BY_TEETH[driver_t],
                 driven_ldraw=GEAR_BY_TEETH[driven_t],
-                center_distance_studs=p["gear_center_distance_studs"],
+                center_distance_studs=gear_center_distance_studs(driver_t, driven_t),
             )
         ],
         geometry={
@@ -302,12 +277,6 @@ ARM_GRIPPER = Module(
                 description="motor_teeth:jaw_teeth; bigger second number = stronger, slower grip.",
                 default="12:36",
                 choices=["12:20", "12:36", "20:36"],
-            ),
-            ParamSpec(
-                name="gear_center_distance_studs",
-                type="float",
-                description="Center distance of the gear pair in studs; must equal (t1+t2)/32.",
-                default=1.5,
             ),
             ParamSpec(
                 name="jaw_opening_mm",
@@ -342,7 +311,7 @@ def _lift(p: dict[str, Any]) -> ResolvedModule:
             GearPair(
                 driver_ldraw=GEAR_BY_TEETH[driver_t],
                 driven_ldraw=GEAR_BY_TEETH[driven_t],
-                center_distance_studs=p["gear_center_distance_studs"],
+                center_distance_studs=gear_center_distance_studs(driver_t, driven_t),
             )
         )
     return ResolvedModule(
@@ -380,12 +349,6 @@ ARM_LIFT = Module(
                 description="motor_teeth:arm_teeth.",
                 default="12:36",
                 choices=["1:1", "12:20", "12:36", "20:36"],
-            ),
-            ParamSpec(
-                name="gear_center_distance_studs",
-                type="float",
-                description="Center distance of the gear pair in studs; must equal (t1+t2)/32.",
-                default=1.5,
             ),
             ParamSpec(
                 name="payload_g",

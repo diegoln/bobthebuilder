@@ -482,9 +482,22 @@ existing validators and traces keep working:
   "tier": 2,                         // simulator only: 0 static, 1 kinematic, 2 dynamic, 3 structural
   "scenario": "walk_straight",       // simulator and program tests
   "route": "designer",               // who should act; defaults from the code prefix
-  "evidence": ["sim/walk_straight.mp4"]
+  "evidence": ["sim/walk_straight.mp4"],
+  "location": {                      // where in the placed model (step 1, geometry)
+    "instances": ["legs"],
+    "parts": ["legs/beam_left"],
+    "holes": [{"part": "legs/beam_left", "number": 3}],
+    "at_ldu": [40.0, -12.0, 0.0]
+  }
 }
 ```
+
+Routes are `designer`, `description`, `program`, `module_author` and
+`report`. `module_author` means the finding is a bug in a module's own code
+(its `place()` or its gear pairs): the proposer never sees it, `Lessons`
+never counts it, and the loop stops instead of retrying. Step 1 added it and
+`location`, and moved the type to `core/findings.py`; see
+[design/01-geometry.md](design/01-geometry.md#the-finding-shape).
 
 Codes keep their prefixes, and the prefix gives the default route:
 
@@ -498,6 +511,13 @@ Codes keep their prefixes, and the prefix gives the default route:
 | `SIM_` body codes (`FALLS`, `STALL`, `NO_PROGRESS`, `UNSTABLE_PHASE`, `LINKAGE_LOCK`, `SELF_COLLISION`, `RANGE_SHORT`, `SOCKET_OVERLOAD`) | simulator | designer |
 | `SIM_` behaviour codes (`BEHAVIOUR_MISMATCH`, `TEMPO`) | simulator | program first, then designer |
 | `SIM_LOOKS_OFF`, `FORM_SILHOUETTE` | vision reviews | report only (warnings) |
+
+Exceptions to the prefix default, which route to `module_author`:
+`DESIGN_CHECK_FAILED` (a check or a module's `place()` crashed),
+`GEAR_MESH_DISTANCE` (a module's gear pair is at the wrong distance, which no
+parameter controls any more) and every `GEOM_` code except `GEOM_COLLISION`,
+which sets its route per finding (`module_author` inside one instance,
+`designer` between instances).
 
 Today's unprefixed codes stay as they are: renaming them would split the
 lesson counts in existing traces. New codes always take a stage prefix.
@@ -633,7 +653,7 @@ check into it, so it is extracted as soon as the first new check arrives.
 ```
 src/bobthebuilder/
   core/                    # shared types, no domain knowledge
-    findings.py            #   ValidationError (finding) + code registry and default routes
+    findings.py            #   ValidationError (finding) + default routes (built in step 1)
     proposer.py            #   Proposer protocol, ScriptedProposer, base context
     artifacts.py           #   schema_version, refs with hashes, run directory
     units.py               #   studs, LDU, mm, degrees
@@ -647,10 +667,12 @@ src/bobthebuilder/
     stopping.py            #   accept, budget, stagnation, repetition, escalation
   inventory/               # parts knowledge (exists)
     parts.py  catalog.py   #   Part, Inventory, Catalog (exist)
-    rebrickable.py         #   import the real 31313 inventory from rb.db (step 1)
-  geometry/                # step 1; contents set by the step-1 design doc
-    ...                    #   poses, placed parts, connectors, LDraw I/O via pyldraw3,
-                           #   collisions, gear-mesh rules
+                           #   (the real 31313 inventory is imported once by scripts/import_31313.py)
+  geometry/                # built in step 1, see design/01-geometry.md
+    units.py  pose.py      #   LDU, half-LDU, gear centre distance; 24-rotation poses
+    types.py  table.py     #   connectors, placed parts, joints, sub-models; table.json
+    seat.py  checks.py     #   place a part by a connector; joints, collisions, gear meshes
+    mpd.py                 #   write model.mpd (pyldraw3 runs only in scripts/extract_geometry.py)
   modules/                 # the module library (exists)
     base.py                #   Module contract: resolve, place, mechanism, driver, build_steps
     drivebase.py  sensors.py  arms.py      # today's library.py, split by family
@@ -737,8 +759,8 @@ task ──► Proposer ──► RobotSpec ──► resolve + validate ──�
 - Validators are pure functions `ResolvedSpec -> list[ValidationError]`:
   ports, attachments, inventory, gear mesh distance and buildability,
   torque, drive speed, keyword task coverage.
-- The `hint` is written for the proposer ("Set
-  gear_center_distance_studs=1.5."). `Lessons` surfaces the most frequent
+- The `hint` is written for the proposer ("Attach sensor.ir_front to
+  another socket than top."). `Lessons` surfaces the most frequent
   `(code, hint)` pairs from `.bob/trace.jsonl` in the next run's prompt.
   This is the first version of the learning loop: propose, validate, feed
   the findings back, record every attempt, learn across runs.
@@ -774,7 +796,7 @@ Each step also grows the learning loop, because each step adds a check:
 
 | Step | The loop gains |
 |---|---|
-| 1. Geometry | The engine and check registry extracted from `run_design_loop`; `stage`, `diff`, `checks_run` and `feedback` in the trace; `GEOM_*` checks plugged in |
+| 1. Geometry | `rules_version` and `checks_run` in the trace; routes; `GEOM_*` checks; the engine and check registry move to step 2 ([design/01-geometry.md](design/01-geometry.md#the-loop)) |
 | 2. Leg module + kinematic sim | Search mode with priors (L2); tier 1 checks; the score; stagnation and repetition stopping |
 | 3. LLM designer | The lesson store with distillation and validation; feedback notes written by the proposer; budget and coverage checks |
 | 4. Codegen + MuJoCo | A second user of the engine (the program planner); routing and escalation between designer and program; tier 2 and visual checks |
@@ -786,12 +808,11 @@ step 1's geometry exists, well before step 5 makes pages.
 
 ## Open questions
 
-1. **Geometry contracts.** The pose representation, frames and units (LDU
-   vs studs), how a socket pose is written, and what a placed part carries
-   are defined by the step-1 design doc. This doc assumes only that a module
-   can produce a placed LDraw sub-model with posed sockets. Whether
-   `ResolvedSpec` becomes `ResolvedDesign` in step 1 or step 2 depends on
-   that doc too.
+1. **Geometry contracts.** Closed by
+   [design/01-geometry.md](design/01-geometry.md#units-frame-and-poses):
+   half-LDU integer poses with 24 rotations, socket and mount frames on the
+   10 LDU grid, `place(params) -> SubModel`. `ResolvedSpec` stays in
+   `validators/base.py` with an `.assembly` field until step 2.
 2. **Name of the finding type.** `ValidationError` clashes with pydantic's own
    `ValidationError` (`loop.py` already imports pydantic's as
    `PydanticError`). Renaming it to `Finding` when it moves to `core/` would

@@ -45,6 +45,7 @@ class Socket(BaseModel):
     load_capacity: str = Field(
         default="light", description="light | medium | heavy — what can hang here"
     )
+    slots: int = Field(default=1, ge=1, description="How many modules can attach here")
 
 
 class GearPair(BaseModel):
@@ -86,13 +87,22 @@ class ResolvedModule(BaseModel):
     gear_pairs: list[GearPair] = Field(default_factory=list)
     geometry: dict[str, float | str] = Field(
         default_factory=dict,
-        description="wheel_diameter_mm, axle_track_mm, gear_ratio, mass_g, ...",
+        description="Numbers codegen and checks read: wheel_diameter_mm, axle_track_mm, "
+        "drive_gear_ratio, lift_gear_ratio, mass_g, ...",
     )
     load: str = Field(default="light", description="How heavy this module is on its socket")
 
 
 class ModuleParamError(ValueError):
-    """Raised by a module when parameters are invalid. Message is LLM-facing."""
+    """Raised by a module when parameters are invalid. Message is LLM-facing.
+
+    `hint` is a fixed template (no values), so Lessons can count repeats; None
+    means the generic BAD_PARAMS hint.
+    """
+
+    def __init__(self, message: str, hint: str | None = None):
+        super().__init__(message)
+        self.hint = hint
 
 
 @dataclass
@@ -100,6 +110,7 @@ class Module:
     info: ModuleInfo
     resolve: Callable[[dict[str, Any]], ResolvedModule]
     tags: list[str] = field(default_factory=list)
+    renamed_params: dict[str, str] = field(default_factory=dict)  # old name -> new name
 
     def resolve_with_defaults(self, params: dict[str, Any]) -> ResolvedModule:
         merged = {p.name: p.default for p in self.info.params if p.default is not None}
@@ -116,7 +127,12 @@ class Module:
                 raise ModuleParamError(f"{self.info.id}: {p.name}={v} below min {p.min}")
             if p.max is not None and v > p.max:
                 raise ModuleParamError(f"{self.info.id}: {p.name}={v} above max {p.max}")
-        unknown = set(merged) - {p.name for p in self.info.params}
+        unknown = sorted(set(merged) - {p.name for p in self.info.params})
         if unknown:
-            raise ModuleParamError(f"{self.info.id}: unknown params {sorted(unknown)}")
+            first = unknown[0]
+            if first in self.renamed_params:
+                hint = f"Use {self.renamed_params[first]} instead of {first}."
+            else:
+                hint = f"Remove {first}; this module no longer takes it."
+            raise ModuleParamError(f"{self.info.id}: unknown params {unknown}", hint=hint)
         return self.resolve(merged)

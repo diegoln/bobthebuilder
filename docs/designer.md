@@ -117,8 +117,12 @@ second. Proposed catalog entry:
 
 - **Geometry** comes from the official [LDraw parts library](https://library.ldraw.org/):
   every part we use has a `.dat` file, which gives the renderer a mesh and us a
-  bounding box. The library is downloaded at setup time, not committed; check
-  its licence before vendoring any file.
+  bounding box. Step 1 changed two things here (see
+  [design/01-geometry.md](design/01-geometry.md#per-part-geometry-the-committed-table)):
+  per-part geometry lives in its own file, `data/geometry/table.json`, not in a
+  `geometry` block of each catalog entry; and the files the placed parts need
+  are committed under `data/ldraw/` with their licence notice, so any session
+  can rebuild the table.
 - **Connections** come from LDCad's
   [Part Snapping Language Extension](https://wiki.ldraw.org/wiki/Part_Snapping_Language_Extension)
   (`!LDCAD SNAP_*` meta lines: `SNAP_CYL` describes pin holes, pins and axle
@@ -144,9 +148,11 @@ A module stays a parametric, pre-validated sub-assembly. Today
 `Module.resolve(params) -> ResolvedModule` returns part counts, sockets,
 devices, gear pairs and a few geometry numbers. It gains three things:
 
-1. **Placement.** `build(params) -> LDrawSubmodel`: the module's parts with
-   positions and rotations in the module's own frame, emitted as an LDraw
-   sub-model. The part counts are then *derived* from the placement, so they
+1. **Placement.** `place(params) -> SubModel` (step 1, see
+   [design/01-geometry.md](design/01-geometry.md#placement)): the module's
+   parts with positions and rotations in the module's own frame, the joints
+   it intends, its socket and mount frames and the geometry numbers it
+   measures. The part counts are then *derived* from the placement, so they
    can't disagree.
 2. **Posed sockets.** Each socket gets a pose (position + orientation) in the
    module frame, on the Technic grid, and a connection type. Attaching module B
@@ -309,8 +315,14 @@ loop and `Lessons` work unchanged.
 
 **Geometry** (needs placed parts):
 
-- `GEOM_COLLISION`: two modules' bounding volumes overlap at rest.
-- `GEOM_SOCKET_OFF_GRID`: a pose not on the Technic half-stud grid.
+- `GEOM_COLLISION`: two placed parts' boxes (one to four per part) overlap
+  at rest. Routed to the designer between instances, to the module author
+  inside one.
+- `GEOM_CONNECTION_MISSING`, `GEOM_GEAR_MESH`, `GEOM_NO_GEOMETRY_DATA`,
+  `GEOM_NOT_PLACED`: module-author findings; see
+  [design/01-geometry.md](design/01-geometry.md#checks).
+- An off-grid socket is not a finding: socket frames refuse off-grid poses
+  when they are built, so the module's own tests catch it.
 - `GEOM_CABLE_REACH`: a motor or sensor is further from the brick than the
   longest free cable (the kit's cables are 25, 35 and 50 cm).
 

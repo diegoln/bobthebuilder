@@ -11,6 +11,8 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from bobthebuilder.geometry.units import gear_pitch_radius_studs
+
 
 class PartKind(str, Enum):
     BEAM = "beam"  # straight Technic liftarm, N holes
@@ -32,7 +34,7 @@ class PartKind(str, Enum):
     SENSOR_ULTRASONIC = "sensor_ultrasonic"
     SENSOR_GYRO = "sensor_gyro"
     BRICK = "brick"  # the EV3 programmable brick
-    CABLE = "cable"
+    CABLE = "cable"  # an inventory line with no LDraw file; never placed
     OTHER = "other"
 
 
@@ -52,11 +54,12 @@ class Part(BaseModel):
 
     @property
     def pitch_radius_studs(self) -> float | None:
-        """LEGO gears: center distance (studs) between two meshing gears is
-        (t1 + t2) / 32, so each gear's pitch radius is teeth / 32 studs."""
+        """Technic gears: two meshing gears sit (t1 + t2) / 16 studs apart, so
+        each gear's pitch radius is teeth / 16 studs (an 8-tooth gear half a
+        stud, a 24-tooth gear 1.5 studs). See geometry.units."""
         if self.teeth is None:
             return None
-        return self.teeth / 32
+        return gear_pitch_radius_studs(self.teeth)
 
 
 class InventoryLine(BaseModel):

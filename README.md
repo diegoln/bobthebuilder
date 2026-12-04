@@ -96,8 +96,8 @@ Two feedback loops at different speeds:
 
 Validators today: ports (missing / wrong kind / conflict), attachments
 (single root, socket kind, load, crowding), inventory against the kit, gear
-mesh distance `(t1+t2)/32` studs and whether that distance is buildable on a
-beam grid, lift torque vs payload, drive speed sanity, and task coverage.
+mesh distance `(t1+t2)/16` studs (12 and 36 teeth sit 3 studs apart) and
+whether that distance is buildable on a beam grid, lift torque vs payload, drive speed sanity, and task coverage.
 
 ## Usage
 

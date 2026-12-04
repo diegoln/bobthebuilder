@@ -8,10 +8,18 @@ saying what to change. Nothing here calls a model.
 from __future__ import annotations
 
 import math
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
+from bobthebuilder.core.findings import (  # re-exported: imports keep working
+    CheckRun,
+    HoleRef,
+    Location,
+    Route,
+    ValidationError,
+)
+from bobthebuilder.geometry.units import gear_center_distance_studs
 from bobthebuilder.inventory.catalog import Catalog, load_catalog, load_inventory
 from bobthebuilder.inventory.parts import Inventory, PartKind
 from bobthebuilder.modules.base import DeviceKind, ModuleParamError, ResolvedModule
@@ -19,17 +27,21 @@ from bobthebuilder.modules.library import LIBRARY, MOTOR_SPECS
 from bobthebuilder.spec import ModuleInstance, Port, RobotSpec
 
 
-class ValidationError(BaseModel):
-    code: str
-    message: str
-    module: str | None = Field(default=None, description="Offending ModuleInstance.id")
-    hint: str | None = Field(default=None, description="What the proposer should change")
-    severity: str = Field(default="error", description="error | warning")
+__all__ = [
+    "CheckRun",
+    "HoleRef",
+    "Location",
+    "ResolvedSpec",
+    "Route",
+    "SkipCheck",
+    "ValidationError",
+    "validate",
+]
 
-    def __str__(self) -> str:  # LLM-facing one-liner
-        where = f" [{self.module}]" if self.module else ""
-        hint = f" -> {self.hint}" if self.hint else ""
-        return f"{self.severity.upper()} {self.code}{where}: {self.message}{hint}"
+
+class SkipCheck(Exception):
+    """Raised by a validator that does not apply to this spec; recorded as
+    status `skipped` in `ResolvedSpec.checks_run`."""
 
 
 class ResolvedSpec(BaseModel):
@@ -38,6 +50,8 @@ class ResolvedSpec(BaseModel):
     spec: RobotSpec
     resolved: dict[str, ResolvedModule]  # instance id -> resolved
     errors: list[ValidationError] = Field(default_factory=list)  # resolution-time errors
+    checks_run: list[CheckRun] = Field(default_factory=list)
+    assembly: Any = Field(default=None, description="geometry.types.Assembly, set by check_geometry")
 
     def total_parts(self) -> dict[str, int]:
         totals: dict[str, int] = {}
@@ -80,7 +94,10 @@ def resolve_spec(spec: RobotSpec) -> ResolvedSpec:
         except ModuleParamError as e:
             errors.append(
                 ValidationError(
-                    code="BAD_PARAMS", message=str(e), module=inst.id, hint="Fix the parameter."
+                    code="BAD_PARAMS",
+                    message=str(e),
+                    module=inst.id,
+                    hint=e.hint or "Fix the parameter.",
                 )
             )
     return ResolvedSpec(spec=spec, resolved=resolved, errors=errors)
@@ -170,12 +187,14 @@ def check_attachments(rs: ResolvedSpec) -> list[ValidationError]:
             )
         )
     sockets: dict[str, tuple[str, str]] = {}  # "inst.socket" -> (kind, capacity)
+    slots: dict[str, tuple[str, int]] = {}  # "inst.socket" -> (socket name, slots)
     for inst in rs.spec.modules:
         r = rs.resolved.get(inst.id)
         if r is None:
             continue
         for s in r.sockets:
             sockets[f"{inst.id}.{s.name}"] = (s.kind, s.load_capacity)
+            slots[f"{inst.id}.{s.name}"] = (s.name, s.slots)
     rank = {"light": 0, "medium": 1, "heavy": 2}
     occupancy: dict[str, list[str]] = {}
     for inst in rs.spec.modules:
@@ -236,12 +255,14 @@ def check_attachments(rs: ResolvedSpec) -> list[ValidationError]:
             )
         occupancy.setdefault(inst.attach_to, []).append(inst.id)
     for sock, users in occupancy.items():
-        if len(users) > 1 and sockets[sock][0] == "front_mount":
+        name, n_slots = slots[sock]
+        if len(users) > n_slots:
             errors.append(
                 ValidationError(
                     code="SOCKET_CROWDED",
-                    message=f"socket {sock} has {len(users)} modules: {users}",
-                    hint="A front mount fits one module. Move one to another socket or drop it.",
+                    message=f"socket {sock} takes {n_slots} module(s) but has {len(users)}: {users}",
+                    hint=f"Move a module from socket {name} to another socket or drop it.",
+                    location=Location(instances=[sock.split(".")[0], *users]),
                 )
             )
     return errors
@@ -262,7 +283,8 @@ def check_inventory(rs: ResolvedSpec, inventory: Inventory | None = None) -> lis
                     code="INVENTORY_SHORT",
                     message=f"need {need} x {name} ({pid}), kit {inv.id} has {have}",
                     module=culprits[0] if len(culprits) == 1 else None,
-                    hint=f"Used by {culprits}. Change a param (e.g. gear_ratio) or drop a module.",
+                    hint="Change a parameter or drop a module that uses this part.",
+                    location=Location(instances=culprits),
                 )
             )
     return errors
@@ -283,8 +305,13 @@ def _is_buildable_distance(d: float) -> bool:
 
 
 def check_gears(rs: ResolvedSpec) -> list[ValidationError]:
-    """Meshing gears must sit at (t1+t2)/32 studs, and that distance must be
-    realisable on a beam."""
+    """Gear pairs of modules that are not placed: meshing gears must sit at
+    (t1+t2)/16 studs, and that distance must be realisable on a beam. Placed
+    gears are checked by GEOM_GEAR_MESH instead.
+
+    No parameter sets a gear distance; modules compute it from the ratio. So a
+    wrong distance is a module bug (route module_author), while an unbuildable
+    one comes from the ratio the designer chose."""
     catalog = load_catalog()
     errors: list[ValidationError] = []
     for inst_id, r in rs.resolved.items():
@@ -292,7 +319,7 @@ def check_gears(rs: ResolvedSpec) -> list[ValidationError]:
             g1, g2 = catalog.get(gp.driver_ldraw), catalog.get(gp.driven_ldraw)
             if g1.teeth is None or g2.teeth is None:
                 continue
-            required = (g1.teeth + g2.teeth) / 32
+            required = gear_center_distance_studs(g1.teeth, g2.teeth)
             if abs(gp.center_distance_studs - required) > 0.01:
                 errors.append(
                     ValidationError(
@@ -300,7 +327,9 @@ def check_gears(rs: ResolvedSpec) -> list[ValidationError]:
                         message=f"{g1.teeth}t + {g2.teeth}t gears need {required:g} studs between "
                         f"axles, got {gp.center_distance_studs:g}",
                         module=inst_id,
-                        hint=f"Set gear_center_distance_studs={required:g}.",
+                        hint=f"Module bug in {r.module_id}: fix the gear distance.",
+                        route="module_author",
+                        location=Location(instances=[inst_id]),
                     )
                 )
             elif not _is_buildable_distance(required):
@@ -309,7 +338,7 @@ def check_gears(rs: ResolvedSpec) -> list[ValidationError]:
                         code="GEAR_DISTANCE_UNBUILDABLE",
                         message=f"{required:g} studs cannot be placed on a Technic beam grid",
                         module=inst_id,
-                        hint="Choose a pair whose tooth sum is a multiple of 16 (e.g. 12:20, 12:36, 20:36).",
+                        hint="Choose a ratio whose tooth sum is a multiple of 16 (whole studs apart).",
                     )
                 )
     return errors
@@ -413,11 +442,38 @@ DEFAULT_VALIDATORS: list[Validator] = [
 ]
 
 
+def _check_name(v: Validator) -> str:
+    return getattr(v, "__name__", None) or type(v).__name__
+
+
 def validate(spec: RobotSpec, validators: list[Validator] | None = None) -> ResolvedSpec:
-    """Resolve + run every validator. Errors accumulate on the ResolvedSpec."""
+    """Resolve + run every validator. Errors accumulate on the ResolvedSpec.
+
+    A validator that raises does not stop the others: its exception becomes a
+    DESIGN_CHECK_FAILED finding (route module_author). Each validator gets a
+    CheckRun entry with status ran, failed or skipped.
+    """
     rs = resolve_spec(spec)
     for v in validators or DEFAULT_VALIDATORS:
-        rs.errors.extend(v(rs))
+        name = _check_name(v)
+        try:
+            found = v(rs)
+        except SkipCheck:
+            rs.checks_run.append(CheckRun(name=name, status="skipped"))
+            continue
+        except Exception as e:  # noqa: BLE001 - a crashing check must not stop the others
+            rs.errors.append(
+                ValidationError(
+                    code="DESIGN_CHECK_FAILED",
+                    message=f"check {name} raised {type(e).__name__}: {e}",
+                    hint=f"Check bug in {name}: fix the check.",
+                    route="module_author",
+                )
+            )
+            rs.checks_run.append(CheckRun(name=name, status="failed"))
+            continue
+        rs.errors.extend(found)
+        rs.checks_run.append(CheckRun(name=name, status="ran"))
     return rs
 
 
