@@ -1,0 +1,33 @@
+{
+ "schema_version": 1,
+ "_comment": "Pins for the geometry inputs and the parts to extract. `collect` (run by the owner on a full library) fills the ldraw and shadow pins; the part list grows in stage 5 when place() is written.",
+ "pyldraw3": "1.7.0",
+ "ldraw": {
+  "release": null,
+  "archive_sha256": null
+ },
+ "shadow": {
+  "commit": null
+ },
+ "parts": {
+  "95646c01": "EV3 brick (drive base)",
+  "95658c01": "EV3 large motor (drive base)",
+  "56145c02": "wheel 43.2 x 22 with tyre (drive base)",
+  "32474": "caster ball (drive base)",
+  "92911": "caster ball socket (drive base)",
+  "32526": "L-beam 3x5 (drive base)",
+  "6558": "3L pin (drive base)",
+  "32073": "5L axle (drive base)",
+  "3713": "bush (drive base)",
+  "95654c01": "EV3 IR sensor (sensor.ir_front)",
+  "32316": "5-hole beam (sensor.ir_front)",
+  "2780": "pin (drive base, sensor.ir_front)",
+  "32524": "7-hole beam (drive base)",
+  "40490": "9-hole beam (axle_track_studs, provisional)",
+  "32525": "11-hole beam (axle_track_studs, provisional)",
+  "41239": "13-hole beam (drive base, axle_track_studs)",
+  "32278": "15-hole beam (axle_track_studs, provisional)",
+  "32270": "12-tooth double-bevel gear (gear test)",
+  "32498": "36-tooth double-bevel gear (gear test)"
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "schema_version": 1,
+ "_comment": "Split planes that cut a part's bounding box into 2 to 4 boxes (half-LDU, part frame). Filled in stage 4 for the large motor, the brick and L-beams.",
+ "example": {
+  "ldraw_id": "EXAMPLE",
+  "planes": [
+   {
+    "axis": "x",
+    "at": 0
+   }
+  ],
+  "drop": [],
+  "note": "schema example, not a part"
+ },
+ "parts": {}
+}

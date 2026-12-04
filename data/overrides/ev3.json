@@ -1,0 +1,31 @@
+{
+ "schema_version": 1,
+ "_comment": "Connectors for parts without LDCad shadow data (EV3 brick, motors, sensors, wheel, caster). Half-LDU, part frame. Filled in stage 4 from the collected library files; the extractor checks every hole against an official hole primitive within 0.5 LDU.",
+ "example": {
+  "ldraw_id": "EXAMPLE",
+  "connectors": [
+   {
+    "kind": "pin_hole",
+    "pos": [
+     0,
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0,
+     1
+    ],
+    "x": [
+     1,
+     0,
+     0
+    ],
+    "length": 40,
+    "source": "override"
+   }
+  ],
+  "note": "schema example, not a part"
+ },
+ "parts": {}
+}

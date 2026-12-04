@@ -20,3 +20,23 @@ def test_table():
         yield table_mod.load_table()
     finally:
         table_mod.use_table(None)
+
+
+def _ldraw_library_skip_reason() -> str | None:
+    import importlib.util
+
+    if importlib.util.find_spec("pyldraw3") is None:
+        return "pyldraw3 is not installed (uv sync --extra geometry)"
+    if not (Path(__file__).resolve().parents[1] / "data" / "ldraw" / "MANIFEST.json").exists():
+        return "data/ldraw has not been collected yet (scripts/extract_geometry.py collect)"
+    return None
+
+
+def pytest_collection_modifyitems(config, items):
+    reason = _ldraw_library_skip_reason()
+    if reason is None:
+        return
+    skip = pytest.mark.skip(reason=reason)
+    for item in items:
+        if "ldraw_library" in item.keywords:
+            item.add_marker(skip)

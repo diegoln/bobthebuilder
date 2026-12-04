@@ -44,3 +44,15 @@ def test_rotation_from_axes_has_given_columns():
     assert r.rotate((1, 0, 0)) == (0, 1, 0)
     assert r.rotate((0, 0, 1)) == (1, 0, 0)
     assert r.rotate((0, 1, 0)) == (0, 0, 1)  # y = z × x
+
+
+def test_off_grid_socket_raises():
+    import pytest
+    from pydantic import ValidationError
+
+    from bobthebuilder.core.findings import HoleRef
+    from bobthebuilder.geometry.types import SocketFrame
+
+    SocketFrame(name="top", pose=Pose(pos=(0, 0, 20)), holes=[HoleRef(part="b", number=1)])
+    with pytest.raises(ValidationError):
+        SocketFrame(name="top", pose=Pose(pos=(0, 0, 10)), holes=[HoleRef(part="b", number=1)])

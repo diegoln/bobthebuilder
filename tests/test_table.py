@@ -23,3 +23,20 @@ def test_fingerprint_is_stable(test_table):
     assert geometry_fingerprint() == geometry_fingerprint(TEST_TABLE)
     assert len(geometry_fingerprint()) == 64
     assert load_table() is load_table()  # cached
+
+
+def test_override_files_load_with_their_example_records():
+    from bobthebuilder.geometry.table import load_box_splits, load_overrides
+
+    ev3 = load_overrides()
+    assert ev3.example.connectors[0].source == "override"
+    assert all(c.source == "override" for r in ev3.parts.values() for c in r.connectors)
+    boxes = load_box_splits()
+    assert boxes.example.planes
+
+
+def test_lock_lists_every_part_the_test_table_has():
+    import json
+
+    lock = json.loads((DEFAULT_TABLE.parent / "lock.json").read_text())
+    assert {"32316", "32524", "2780", "32073", "32270", "32498"} <= set(lock["parts"])

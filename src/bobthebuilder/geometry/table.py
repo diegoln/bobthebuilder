@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from bobthebuilder.geometry.types import PartGeometry
+from bobthebuilder.geometry.types import Connector, GearInfo, PartGeometry
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 DEFAULT_TABLE = DATA_DIR / "geometry" / "table.json"
@@ -60,3 +60,73 @@ def geometry_fingerprint(path: Path | str | None = None) -> str:
     """SHA-256 of the table file, recorded in the model.mpd header."""
     p = Path(path) if path is not None else _default_path
     return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+# --------------------------------------------------------------------------
+# The two override files we own (data/overrides/), read by the extractor.
+# --------------------------------------------------------------------------
+class OverrideRecord(BaseModel):
+    """Connectors (and gear data) for a part the shadow library does not cover:
+    the EV3 electronics, the wheel and the caster. Positions in half-LDU in the
+    part's own frame; every connector's source is "override"."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ldraw_id: str
+    connectors: list[Connector] = Field(min_length=1)
+    gear: GearInfo | None = None
+    note: str = ""
+
+
+class OverrideFile(BaseModel):
+    """data/overrides/ev3.json."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1]
+    comment: str = Field(default="", alias="_comment")
+    example: OverrideRecord
+    parts: dict[str, OverrideRecord] = Field(default_factory=dict)
+
+
+class SplitPlane(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    axis: Literal["x", "y", "z"]
+    at: int  # half-LDU in the part's frame
+
+
+class BoxSplit(BaseModel):
+    """Planes that cut a part's bounding box into 2 to 4 boxes; `drop` lists
+    the indexes (in cut order) of pieces that are empty space."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ldraw_id: str
+    planes: list[SplitPlane] = Field(min_length=1, max_length=3)
+    drop: list[int] = Field(default_factory=list)
+    note: str = ""
+
+
+class BoxSplitFile(BaseModel):
+    """data/overrides/boxes.json."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1]
+    comment: str = Field(default="", alias="_comment")
+    example: BoxSplit
+    parts: dict[str, BoxSplit] = Field(default_factory=dict)
+
+
+OVERRIDES_DIR = DATA_DIR / "overrides"
+
+
+def load_overrides(path: Path | str | None = None) -> OverrideFile:
+    p = Path(path) if path is not None else OVERRIDES_DIR / "ev3.json"
+    return OverrideFile.model_validate_json(p.read_text())
+
+
+def load_box_splits(path: Path | str | None = None) -> BoxSplitFile:
+    p = Path(path) if path is not None else OVERRIDES_DIR / "boxes.json"
+    return BoxSplitFile.model_validate_json(p.read_text())
